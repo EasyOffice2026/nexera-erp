@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Nexera ERP"
+    "name": "Nexera Accounting"
   },
   "common": {
     "loading": "Loading…",
@@ -55,7 +55,8 @@
     "reports": "Reports",
     "company": "Company",
     "xbrl": "XBRL",
-    "bank": "Bank"
+    "bank": "Bank",
+    "users": "Users"
   },
   "dashboard": {
     "thisMonth": "This month",
@@ -404,5 +405,24 @@
     "bookOnlyTitle": "In the books, not yet at the bank (for example cheques not yet cashed)",
     "unmatchedCount_one": "{{count}} line not matched",
     "unmatchedCount_other": "{{count}} lines not matched"
+  },
+  "users": {
+    "title": "Users",
+    "new": "Add user",
+    "fullName": "Full name",
+    "role": "Role",
+    "language": "Language",
+    "passwordHint": "At least 10 characters",
+    "active": "Active",
+    "inactive": "Inactive",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "noAccess": "Only organisation owners can manage users.",
+    "roles": {
+      "owner": "Owner",
+      "finance_manager": "Finance manager",
+      "accountant": "Accountant",
+      "auditor": "Auditor"
+    }
   }
 }

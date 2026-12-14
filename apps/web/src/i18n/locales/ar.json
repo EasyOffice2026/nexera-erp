@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "نكسيرا ERP"
+    "name": "نيكسيرا للمحاسبة"
   },
   "common": {
     "loading": "جارٍ التحميل…",
@@ -55,7 +55,8 @@
     "reports": "التقارير",
     "company": "الشركة",
     "xbrl": "XBRL",
-    "bank": "البنك"
+    "bank": "البنك",
+    "users": "المستخدمون"
   },
   "dashboard": {
     "thisMonth": "هذا الشهر",
@@ -416,5 +417,24 @@
     "bookOnlyTitle": "في الدفاتر وليس في البنك بعد (مثل الشيكات غير المصروفة)",
     "unmatchedCount_one": "حركة واحدة غير مطابقة",
     "unmatchedCount_other": "{{count}} حركة غير مطابقة"
+  },
+  "users": {
+    "title": "المستخدمون",
+    "new": "إضافة مستخدم",
+    "fullName": "الاسم الكامل",
+    "role": "الدور",
+    "language": "اللغة",
+    "passwordHint": "10 أحرف على الأقل",
+    "active": "نشط",
+    "inactive": "معطّل",
+    "activate": "تفعيل",
+    "deactivate": "تعطيل",
+    "noAccess": "إدارة المستخدمين متاحة لمالك المؤسسة فقط.",
+    "roles": {
+      "owner": "مالك",
+      "finance_manager": "مدير مالي",
+      "accountant": "محاسب",
+      "auditor": "مدقق"
+    }
   }
 }

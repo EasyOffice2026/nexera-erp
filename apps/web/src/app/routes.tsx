@@ -12,6 +12,7 @@ import { LedgerPage } from '../features/reports/LedgerPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { XbrlPage } from '../features/xbrl/XbrlPage';
 import { BankPage } from '../features/bank/BankPage';
+import { UsersPage } from '../features/users/UsersPage';
 import { useCompanies } from './company';
 import { Layout } from './Layout';
 
@@ -34,6 +35,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <Home /> },
           { path: 'companies', element: <CompaniesPage /> },
+          { path: 'users', element: <UsersPage /> },
           {
             path: 'c/:companyId',
             children: [
