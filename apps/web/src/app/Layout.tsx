@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { secondaryButtonClass } from '../components/ui';
-import { useAuth } from '../features/auth/auth-context';
+import { useAuth, useCan } from '../features/auth/auth-context';
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
 import { useCompanies, useName } from './company';
 
@@ -24,6 +24,7 @@ function navClass({ isActive }: { isActive: boolean }) {
 export function Layout() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
+  const canManageUsers = useCan('users.manage');
   const { companyId } = useParams();
   const companies = useCompanies();
   const name = useName();
@@ -62,6 +63,11 @@ export function Layout() {
             <NavLink to="/companies" className={navClass}>
               {t('nav.companies')}
             </NavLink>
+            {canManageUsers && (
+              <NavLink to="/users" className={navClass}>
+                {t('nav.users')}
+              </NavLink>
+            )}
           </nav>
           <div className="ms-auto flex items-center gap-2">
             <span className="text-sm text-slate-500">
