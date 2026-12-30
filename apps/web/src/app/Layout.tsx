@@ -48,7 +48,7 @@ function SidebarCreateMenu({
       </button>
 
       {open && (
-        <div className="fixed start-4 top-28 z-50 grid w-[calc(100vw-2rem)] max-w-[36rem] grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl sm:grid-cols-3 md:start-64 md:top-16">
+        <div className="fixed start-4 top-28 z-50 grid max-h-[calc(100vh-8rem)] w-[calc(100vw-2rem)] max-w-[36rem] grid-cols-1 gap-4 overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl sm:grid-cols-3 md:start-64 md:top-16 md:max-h-[calc(100vh-5rem)]">
           <div>
             <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
               {t('transactions.groupCustomers')}
