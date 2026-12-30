@@ -630,14 +630,17 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
         const totalFils = decimalToFils(row.totalAmount);
         if (row.journalEntryId) {
           let tipId = row.journalEntryId;
+          let tipDate = row.date;
           let depth = 0;
           while (true) {
             const next = await tx.journalEntry.findUnique({
               where: { id: tipId },
-              select: { reversedBy: { select: { id: true } } },
+              select: { date: true, reversedBy: { select: { id: true, date: true } } },
             });
+            if (next && next.date > tipDate) tipDate = next.date;
             if (!next?.reversedBy) break;
             tipId = next.reversedBy.id;
+            if (next.reversedBy.date > tipDate) tipDate = next.reversedBy.date;
             depth += 1;
           }
           // Even depth means the original entry is still net-active in the ledger (not reversed,
@@ -660,12 +663,12 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
               debit: line.credit,
               credit: line.debit,
             }));
-            let reversalDate = formatDate(row.date);
+            let reversalDate = formatDate(tipDate);
             if (voidDate) {
-              if (parseDate(voidDate) < row.date) {
+              if (parseDate(voidDate) < tipDate) {
                 throw errors.rule(
                   'REVERSAL_BEFORE_ORIGINAL',
-                  'A reversal cannot be dated before the transaction',
+                  'A reversal cannot be dated before the latest journal entry',
                 );
               }
               reversalDate = voidDate;
@@ -675,12 +678,12 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
                 where: {
                   companyId,
                   accountId: { in: accountIds },
-                  reconciledUntil: { gte: row.date },
+                  reconciledUntil: { gte: tipDate },
                 },
                 orderBy: { reconciledUntil: 'desc' },
                 select: { reconciledUntil: true },
               });
-              let minDate = row.date;
+              let minDate = tipDate;
               if (lockedBank?.reconciledUntil) {
                 const nextDay = new Date(lockedBank.reconciledUntil);
                 nextDay.setUTCDate(nextDay.getUTCDate() + 1);
