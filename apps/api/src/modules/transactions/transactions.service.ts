@@ -599,7 +599,12 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
       return toTransaction(result);
     },
 
-    async voidTransaction(actor: Actor, companyId: string, id: string): Promise<Transaction> {
+    async voidTransaction(
+      actor: Actor,
+      companyId: string,
+      id: string,
+      voidDate?: string,
+    ): Promise<Transaction> {
       await findCompany(prisma, actor.tenantId, companyId);
       const result = await prisma.$transaction(async (tx) => {
         const locked = await tx.transaction.updateMany({
@@ -646,12 +651,52 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
               debit: line.credit,
               credit: line.debit,
             }));
+            let reversalDate = formatDate(row.date);
+            if (voidDate) {
+              if (parseDate(voidDate) < row.date) {
+                throw errors.rule(
+                  'REVERSAL_BEFORE_ORIGINAL',
+                  'A reversal cannot be dated before the transaction',
+                );
+              }
+              reversalDate = voidDate;
+            } else {
+              const accountIds = [...new Set(flippedLines.map((line) => line.accountId))];
+              const lockedBank = await tx.bankAccount.findFirst({
+                where: {
+                  companyId,
+                  accountId: { in: accountIds },
+                  reconciledUntil: { gte: row.date },
+                },
+                orderBy: { reconciledUntil: 'desc' },
+                select: { reconciledUntil: true },
+              });
+              let minDate = row.date;
+              if (lockedBank?.reconciledUntil) {
+                const nextDay = new Date(lockedBank.reconciledUntil);
+                nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+                if (nextDay > minDate) minDate = nextDay;
+              }
+              const openPeriod = await tx.period.findFirst({
+                where: {
+                  companyId,
+                  status: 'OPEN',
+                  endDate: { gte: minDate },
+                },
+                orderBy: { startDate: 'asc' },
+                select: { startDate: true },
+              });
+              if (openPeriod) {
+                const chosen = openPeriod.startDate > minDate ? openPeriod.startDate : minDate;
+                reversalDate = formatDate(chosen);
+              }
+            }
             await postJournalInTx(
               tx,
               actor,
               companyId,
               {
-                date: formatDate(row.date),
+                date: reversalDate,
                 description: `Void ${LABEL[row.type]} ${row.number}`.slice(0, 500),
                 reference: (row.reference || row.number).slice(0, 100),
                 source: 'REVERSAL',

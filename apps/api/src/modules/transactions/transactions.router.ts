@@ -14,6 +14,12 @@ import type { TransactionsService } from './transactions.service';
 
 const idSchema = z.string().uuid();
 const kindQuerySchema = z.object({ kind: z.enum(contactKinds).optional() });
+const voidBodySchema = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
 
 // Mounted under /companies/:companyId/transactions.
 export function createTransactionsRouter(service: TransactionsService): Router {
@@ -81,11 +87,13 @@ export function createTransactionsRouter(service: TransactionsService): Router {
   });
 
   router.post('/:id/void', post, async (req, res) => {
+    const body = parseWith(voidBodySchema, req.body ?? {});
     res.json(
       await service.voidTransaction(
         actorOf(req),
         companyOf(req.params),
         parseWith(idSchema, req.params.id),
+        body.date,
       ),
     );
   });
