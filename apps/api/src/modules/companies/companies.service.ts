@@ -292,17 +292,23 @@ export function createCompaniesService(deps: { prisma: PrismaClient }) {
 
     async deleteBranch(actor: Actor, companyId: string, branchId: string): Promise<void> {
       await findCompany(prisma, actor.tenantId, companyId);
-      const branch = await prisma.branch.findFirst({ where: { id: branchId, companyId } });
-      if (!branch) throw errors.notFound('Branch');
-      const used = await prisma.journalLine.count({ where: { branchId } });
-      if (used > 0) {
-        throw errors.rule(
-          'BRANCH_IN_USE',
-          'This branch is used in journal entries and cannot be deleted',
-          { lines: used },
-        );
-      }
       await prisma.$transaction(async (tx) => {
+        // FOR UPDATE blocks concurrent journal-line inserts (which take FOR KEY SHARE on branches).
+        const locked = await tx.$queryRaw<{ id: string; code: string }[]>`
+          SELECT id, code FROM "branches"
+          WHERE id = ${branchId}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+        const branch = locked[0];
+        if (!branch) throw errors.notFound('Branch');
+        const used = await tx.journalLine.count({ where: { branchId } });
+        if (used > 0) {
+          throw errors.rule(
+            'BRANCH_IN_USE',
+            'This branch is used in journal entries and cannot be deleted',
+            { lines: used },
+          );
+        }
         await tx.bankRule.updateMany({
           where: { branchId, companyId },
           data: { branchId: null },
