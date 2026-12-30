@@ -399,13 +399,28 @@ function TransactionForm({
       setLines([emptyLine(doc.counterAccountId, doc.balanceDue, `${doc.number}`)]);
     } else {
       setCounterAccountId(doc.counterAccountId);
-      const firstLine = doc.lines[0];
-      setLines([
-        {
-          ...emptyLine(firstLine?.accountId ?? '', doc.balanceDue, `${doc.number}`),
-          branchId: firstLine?.branchId ?? '',
-        },
-      ]);
+      if (doc.lines.length === 0) {
+        setLines([emptyLine('', doc.balanceDue, `${doc.number}`)]);
+      } else {
+        const targetFils = toFils(doc.balanceDue);
+        const totalFils = toFils(doc.totalAmount);
+        let remaining = targetFils;
+        const creditLines = doc.lines.map((line, index) => {
+          const lineFils = toFils(line.amount);
+          const allocated =
+            index === doc.lines.length - 1
+              ? remaining
+              : totalFils > 0n
+                ? (lineFils * targetFils) / totalFils
+                : 0n;
+          remaining -= allocated;
+          return {
+            ...emptyLine(line.accountId, fromFils(allocated), line.description || doc.number),
+            branchId: line.branchId ?? '',
+          };
+        });
+        setLines(creditLines);
+      }
     }
   }
 
