@@ -618,36 +618,43 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
         }
         const totalFils = decimalToFils(row.totalAmount);
         if (row.journalEntryId) {
-          const originalLines = buildJournalLines(
-            row.type,
-            row.counterAccountId,
-            totalFils,
-            row.lines.map((line) => ({
-              accountId: line.accountId,
-              branchId: line.branchId,
-              description: line.description,
-              amountFils: decimalToFils(line.amount),
-            })),
-            `Void ${LABEL[row.type]} ${row.number}`,
-          );
-          const flippedLines = originalLines.map((line) => ({
-            ...line,
-            debit: line.credit,
-            credit: line.debit,
-          }));
-          await postJournalInTx(
-            tx,
-            actor,
-            companyId,
-            {
-              date: formatDate(row.date),
-              description: `Void ${LABEL[row.type]} ${row.number}`.slice(0, 500),
-              reference: (row.reference || row.number).slice(0, 100),
-              source: 'REVERSAL',
-              lines: flippedLines,
-            },
-            now(),
-          );
+          const originalJournal = await tx.journalEntry.findUnique({
+            where: { id: row.journalEntryId },
+            select: { reversedBy: { select: { id: true } } },
+          });
+          if (!originalJournal?.reversedBy) {
+            const originalLines = buildJournalLines(
+              row.type,
+              row.counterAccountId,
+              totalFils,
+              row.lines.map((line) => ({
+                accountId: line.accountId,
+                branchId: line.branchId,
+                description: line.description,
+                amountFils: decimalToFils(line.amount),
+              })),
+              `Void ${LABEL[row.type]} ${row.number}`,
+            );
+            const flippedLines = originalLines.map((line) => ({
+              ...line,
+              debit: line.credit,
+              credit: line.debit,
+            }));
+            await postJournalInTx(
+              tx,
+              actor,
+              companyId,
+              {
+                date: formatDate(row.date),
+                description: `Void ${LABEL[row.type]} ${row.number}`.slice(0, 500),
+                reference: (row.reference || row.number).slice(0, 100),
+                source: 'REVERSAL',
+                reversesId: row.journalEntryId,
+                lines: flippedLines,
+              },
+              now(),
+            );
+          }
         }
         if (row.appliedToId) {
           await unapplyFromTarget(tx, companyId, row.appliedToId, totalFils);
