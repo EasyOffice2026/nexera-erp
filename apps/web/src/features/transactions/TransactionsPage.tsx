@@ -413,7 +413,16 @@ function TransactionForm({
           <select
             className={inputClass}
             value={contactId}
-            onChange={(e) => setContactId(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setContactId(next);
+              if (appliedToId) {
+                const current = openDocuments.find((doc) => doc.id === appliedToId);
+                if (current && next && current.contactId && current.contactId !== next) {
+                  setAppliedToId('');
+                }
+              }
+            }}
           >
             <option value="">{t('transactions.noContact')}</option>
             {filteredContacts.map((c) => (

@@ -239,7 +239,7 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
       }
       const target = await tx.transaction.findFirst({
         where: { id: input.appliedToId, companyId },
-        select: { id: true, type: true, status: true },
+        select: { id: true, type: true, status: true, contactId: true },
       });
       if (!target) throw errors.notFound('Target transaction');
       if (target.type !== expectedTarget) {
@@ -252,6 +252,12 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
         throw errors.rule(
           'INVALID_APPLICATION',
           'Only open posted invoices or bills can receive payments or credit notes',
+        );
+      }
+      if (target.contactId && input.contactId && target.contactId !== input.contactId) {
+        throw errors.rule(
+          'INVALID_APPLICATION',
+          'The selected contact does not match the target invoice or bill',
         );
       }
     }
