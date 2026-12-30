@@ -293,13 +293,14 @@ export function createCompaniesService(deps: { prisma: PrismaClient }) {
     async deleteBranch(actor: Actor, companyId: string, branchId: string): Promise<void> {
       await findCompany(prisma, actor.tenantId, companyId);
       await prisma.$transaction(async (tx) => {
-        // FOR UPDATE blocks concurrent journal-line inserts (which take FOR KEY SHARE on branches).
-        const locked = await tx.$queryRaw<{ id: string; code: string }[]>`
-          SELECT id, code FROM "branches"
-          WHERE id = ${branchId}::uuid AND company_id = ${companyId}::uuid
-          FOR UPDATE
-        `;
-        const branch = locked[0];
+        // Touching the primary key acquires FOR UPDATE on the branch row, serializing against
+        // concurrent journal-line inserts (which take FOR KEY SHARE on the referenced branch).
+        const locked = await tx.branch.updateMany({
+          where: { id: branchId, companyId },
+          data: { id: branchId },
+        });
+        if (locked.count === 0) throw errors.notFound('Branch');
+        const branch = await tx.branch.findFirst({ where: { id: branchId, companyId } });
         if (!branch) throw errors.notFound('Branch');
         const used = await tx.journalLine.count({ where: { branchId } });
         if (used > 0) {
