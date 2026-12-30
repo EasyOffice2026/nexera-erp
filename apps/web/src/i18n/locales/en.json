@@ -35,6 +35,8 @@
     "next": "Next",
     "pageOf": "Page {{page}} of {{pages}}",
     "search": "Search",
+    "clear": "Clear",
+    "noMatches": "No matching accounts",
     "noData": "Nothing to show."
   },
   "auth": {
@@ -48,6 +50,7 @@
   },
   "nav": {
     "dashboard": "Dashboard",
+    "transactions": "Transactions",
     "companies": "Companies",
     "accounts": "Chart of accounts",
     "journals": "Journals",
@@ -284,7 +287,14 @@
     "PAYLOAD_TOO_LARGE": "The file is too large. Import a shorter period.",
     "BRAND_HAS_BRANCHES": "Delete this brand's branches first.",
     "BRANCH_IN_USE": "This branch is used in journal entries and cannot be deleted.",
-    "BANK_HAS_MATCHED_LINES": "Undo all matched statement lines before deleting this bank account."
+    "BANK_HAS_MATCHED_LINES": "Undo all matched statement lines before deleting this bank account.",
+    "CONTACT_IN_USE": "This contact has transactions and cannot be deleted.",
+    "PAYMENT_EXCEEDS_BALANCE": "Amount exceeds the open balance on the selected invoice or bill.",
+    "TRANSACTION_HAS_APPLICATIONS": "Void applied payments or credit notes before voiding this document.",
+    "TRANSACTION_NOT_DRAFT": "Only draft transactions can be edited or deleted.",
+    "TRANSACTION_NOT_POSTED": "Only posted transactions can be voided.",
+    "INVALID_APPLICATION": "This payment or credit note cannot be applied to that transaction.",
+    "INVALID_AMOUNT": "Every line amount must be greater than zero."
   },
   "xbrl": {
     "title": "XBRL file",
@@ -437,5 +447,74 @@
       "accountant": "Accountant",
       "auditor": "Auditor"
     }
+  },
+  "transactions": {
+    "title": "Transactions",
+    "new": "New",
+    "groupCustomers": "Customers",
+    "groupSuppliers": "Suppliers",
+    "groupOther": "Other",
+    "addCustomer": "Add customer",
+    "addSupplier": "Add supplier",
+    "journalEntry": "Journal entry",
+    "bankMatching": "Bank import & match",
+    "tabs": {
+      "all": "All transactions",
+      "sales": "Sales",
+      "bills": "Bills & Expenses",
+      "contacts": "Customers & Suppliers"
+    },
+    "types": {
+      "SALES_INVOICE": "Sales Invoice",
+      "SALES_CREDIT_NOTE": "Sales Credit Note",
+      "SUPPLIER_BILL": "Supplier Bill",
+      "SUPPLIER_CREDIT_NOTE": "Supplier Credit Note",
+      "EXPENSE": "Expense",
+      "CUSTOMER_PAYMENT": "Receive Payment",
+      "SUPPLIER_PAYMENT": "Pay Bill"
+    },
+    "statuses": {
+      "DRAFT": "Draft",
+      "POSTED": "Open",
+      "PAID": "Paid",
+      "VOID": "Void"
+    },
+    "kinds": {
+      "CUSTOMER": "Customer",
+      "SUPPLIER": "Supplier",
+      "BOTH": "Customer & Supplier"
+    },
+    "type": "Type",
+    "number": "Number",
+    "autoNumber": "Auto-generated if blank",
+    "dueDate": "Due date",
+    "customer": "Customer",
+    "supplier": "Supplier",
+    "contact": "Customer / Supplier",
+    "noContact": "No contact",
+    "receivableAccount": "Receivable account",
+    "payableAccount": "Payable account",
+    "paymentAccount": "Bank / Cash account",
+    "applyTo": "Apply to open invoice / bill",
+    "applyToNone": "Do not apply to a specific document",
+    "notes": "Notes",
+    "saveAndPost": "Save & post",
+    "balanceDue": "Balance due",
+    "journal": "Journal",
+    "receivePayment": "Receive payment",
+    "payBill": "Pay bill",
+    "void": "Void",
+    "filterType": "Filter by type",
+    "allTypes": "All types",
+    "filterStatus": "Filter by status",
+    "allStatuses": "All statuses",
+    "empty": "No transactions yet. Click + New to add a sales invoice, bill, credit note, or payment.",
+    "newContact": "Add customer or supplier",
+    "contactKind": "Type",
+    "phone": "Phone",
+    "emptyContacts": "No customers or suppliers yet.",
+    "confirmDeleteContact": "Delete this contact?",
+    "confirmDeleteDraft": "Delete this draft transaction?",
+    "confirmVoid": "Void this transaction? A reversing journal entry will be posted."
   }
 }

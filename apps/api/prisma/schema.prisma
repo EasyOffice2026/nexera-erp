@@ -134,6 +134,8 @@ model Company {
   periods      Period[]
   journals     JournalEntry[]
   bankAccounts BankAccount[]
+  contacts     Contact[]
+  transactions Transaction[]
 
   @@unique([tenantId, crNumber])
   @@index([tenantId])
@@ -166,9 +168,10 @@ model Branch {
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  company Company       @relation(fields: [companyId], references: [id])
-  brand   Brand         @relation(fields: [brandId], references: [id])
-  lines   JournalLine[]
+  company          Company           @relation(fields: [companyId], references: [id])
+  brand            Brand             @relation(fields: [brandId], references: [id])
+  lines            JournalLine[]
+  transactionLines TransactionLine[]
 
   @@unique([companyId, code])
   @@map("branches")
@@ -194,8 +197,10 @@ model Account {
   company  Company       @relation(fields: [companyId], references: [id])
   parent   Account?      @relation("AccountTree", fields: [parentId], references: [id])
   children Account[]     @relation("AccountTree")
-  lines    JournalLine[]
-  bank     BankAccount?
+  lines               JournalLine[]
+  bank                BankAccount?
+  counterTransactions Transaction[]     @relation("TransactionCounterAccount")
+  transactionLines    TransactionLine[]
 
   @@unique([companyId, code])
   @@map("accounts")
@@ -265,9 +270,10 @@ model JournalEntry {
 
   company    Company       @relation(fields: [companyId], references: [id])
   period     Period        @relation(fields: [periodId], references: [id])
-  reverses   JournalEntry? @relation("Reversal", fields: [reversesId], references: [id])
-  reversedBy JournalEntry? @relation("Reversal")
-  lines      JournalLine[]
+  reverses    JournalEntry? @relation("Reversal", fields: [reversesId], references: [id])
+  reversedBy  JournalEntry? @relation("Reversal")
+  lines       JournalLine[]
+  transaction Transaction?
 
   @@unique([companyId, number])
   @@unique([companyId, sourceSystem, externalId])
@@ -436,4 +442,107 @@ model BankReconciliation {
 
   @@unique([bankAccountId, asOf])
   @@map("bank_reconciliations")
+}
+
+enum ContactKind {
+  CUSTOMER
+  SUPPLIER
+  BOTH
+
+  @@map("contact_kind")
+}
+
+enum TransactionType {
+  SALES_INVOICE
+  SALES_CREDIT_NOTE
+  SUPPLIER_BILL
+  SUPPLIER_CREDIT_NOTE
+  EXPENSE
+  CUSTOMER_PAYMENT
+  SUPPLIER_PAYMENT
+
+  @@map("transaction_type")
+}
+
+enum TransactionStatus {
+  DRAFT
+  POSTED
+  PAID
+  VOID
+
+  @@map("transaction_status")
+}
+
+model Contact {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  tenantId  String      @map("tenant_id") @db.Uuid
+  companyId String      @map("company_id") @db.Uuid
+  kind      ContactKind @default(CUSTOMER)
+  name      String
+  email     String      @default("")
+  phone     String      @default("")
+  taxNumber String      @default("") @map("tax_number")
+  isActive  Boolean     @default(true) @map("is_active")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company       @relation(fields: [companyId], references: [id])
+  transactions Transaction[]
+
+  @@index([companyId, kind])
+  @@map("contacts")
+}
+
+// Structured business documents (invoices, bills, credit notes, expenses, payments)
+// that post balanced double-entry journals behind the scenes.
+model Transaction {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  companyId        String            @map("company_id") @db.Uuid
+  type             TransactionType
+  status           TransactionStatus @default(DRAFT)
+  number           String
+  date             DateTime          @db.Date
+  dueDate          DateTime?         @map("due_date") @db.Date
+  contactId        String?           @map("contact_id") @db.Uuid
+  counterAccountId String            @map("counter_account_id") @db.Uuid
+  reference        String            @default("")
+  notes            String            @default("")
+  totalAmount      Decimal           @default(0) @map("total_amount") @db.Decimal(18, 3)
+  paidAmount       Decimal           @default(0) @map("paid_amount") @db.Decimal(18, 3)
+  journalEntryId   String?           @unique @map("journal_entry_id") @db.Uuid
+  appliedToId      String?           @map("applied_to_id") @db.Uuid
+  createdById      String?           @map("created_by_id") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company        Company           @relation(fields: [companyId], references: [id])
+  contact        Contact?          @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  counterAccount Account           @relation("TransactionCounterAccount", fields: [counterAccountId], references: [id])
+  journalEntry   JournalEntry?     @relation(fields: [journalEntryId], references: [id])
+  appliedTo      Transaction?      @relation("AppliedTransaction", fields: [appliedToId], references: [id], onDelete: SetNull)
+  appliedBy      Transaction[]     @relation("AppliedTransaction")
+  lines          TransactionLine[]
+
+  @@index([companyId, type, date])
+  @@index([companyId, contactId])
+  @@map("transactions")
+}
+
+model TransactionLine {
+  id            String  @id @default(uuid(7)) @db.Uuid
+  transactionId String  @map("transaction_id") @db.Uuid
+  lineNo        Int     @map("line_no")
+  accountId     String  @map("account_id") @db.Uuid
+  branchId      String? @map("branch_id") @db.Uuid
+  description   String  @default("")
+  amount        Decimal @default(0) @db.Decimal(18, 3)
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  account     Account     @relation(fields: [accountId], references: [id])
+  branch      Branch?     @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@unique([transactionId, lineNo])
+  @@index([accountId])
+  @@map("transaction_lines")
 }

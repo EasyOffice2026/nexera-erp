@@ -35,6 +35,8 @@
     "next": "التالي",
     "pageOf": "صفحة {{page}} من {{pages}}",
     "search": "بحث",
+    "clear": "مسح",
+    "noMatches": "لا توجد حسابات مطابقة",
     "noData": "لا توجد بيانات."
   },
   "auth": {
@@ -48,6 +50,7 @@
   },
   "nav": {
     "dashboard": "لوحة المعلومات",
+    "transactions": "المعاملات",
     "companies": "الشركات",
     "accounts": "دليل الحسابات",
     "journals": "القيود",
@@ -296,7 +299,14 @@
     "PAYLOAD_TOO_LARGE": "الملف كبير جداً. استورد فترة أقصر.",
     "BRAND_HAS_BRANCHES": "احذف فروع هذه العلامة التجارية أولاً.",
     "BRANCH_IN_USE": "هذا الفرع مستخدم في قيود محاسبية ولا يمكن حذفه.",
-    "BANK_HAS_MATCHED_LINES": "ألغِ مطابقة كل حركات الكشف قبل حذف هذا الحساب البنكي."
+    "BANK_HAS_MATCHED_LINES": "ألغِ مطابقة كل حركات الكشف قبل حذف هذا الحساب البنكي.",
+    "CONTACT_IN_USE": "جهة التعامل هذه مرتبطة بمعاملات ولا يمكن حذفها.",
+    "PAYMENT_EXCEEDS_BALANCE": "المبلغ يتجاوز الرصيد المفتوح على الفاتورة المحددة.",
+    "TRANSACTION_HAS_APPLICATIONS": "ألغِ الدفعات أو الإشعارات الدائنة المطبقة قبل إلغاء هذا المستند.",
+    "TRANSACTION_NOT_DRAFT": "يمكن تعديل أو حذف المسودات فقط.",
+    "TRANSACTION_NOT_POSTED": "يمكن إلغاء المعاملات المرحلة فقط.",
+    "INVALID_APPLICATION": "لا يمكن تطبيق هذه الدفعة أو الإشعار الدائن على ذلك المستند.",
+    "INVALID_AMOUNT": "يجب أن يكون مبلغ كل سطر أكبر من صفر."
   },
   "xbrl": {
     "title": "ملف XBRL",
@@ -449,5 +459,74 @@
       "accountant": "محاسب",
       "auditor": "مدقق"
     }
+  },
+  "transactions": {
+    "title": "المعاملات",
+    "new": "جديد",
+    "groupCustomers": "العملاء",
+    "groupSuppliers": "الموردون",
+    "groupOther": "أخرى",
+    "addCustomer": "إضافة عميل",
+    "addSupplier": "إضافة مورد",
+    "journalEntry": "قيد يومية",
+    "bankMatching": "استيراد ومطابقة البنك",
+    "tabs": {
+      "all": "كل المعاملات",
+      "sales": "المبيعات",
+      "bills": "الفواتير والمصروفات",
+      "contacts": "العملاء والموردون"
+    },
+    "types": {
+      "SALES_INVOICE": "فاتورة مبيعات",
+      "SALES_CREDIT_NOTE": "إشعار دائن مبيعات",
+      "SUPPLIER_BILL": "فاتورة مورد",
+      "SUPPLIER_CREDIT_NOTE": "إشعار دائن مورد",
+      "EXPENSE": "مصروف",
+      "CUSTOMER_PAYMENT": "سند قبض",
+      "SUPPLIER_PAYMENT": "سند صرف"
+    },
+    "statuses": {
+      "DRAFT": "مسودة",
+      "POSTED": "مفتوحة",
+      "PAID": "مدفوعة",
+      "VOID": "ملغاة"
+    },
+    "kinds": {
+      "CUSTOMER": "عميل",
+      "SUPPLIER": "مورد",
+      "BOTH": "عميل ومورد"
+    },
+    "type": "النوع",
+    "number": "الرقم",
+    "autoNumber": "يُولّد تلقائياً إذا تُرك فارغاً",
+    "dueDate": "تاريخ الاستحقاق",
+    "customer": "العميل",
+    "supplier": "المورد",
+    "contact": "العميل / المورد",
+    "noContact": "بدون جهة تعامل",
+    "receivableAccount": "حساب الذمم المدينة",
+    "payableAccount": "حساب الذمم الدائنة",
+    "paymentAccount": "حساب البنك / الصندوق",
+    "applyTo": "تطبيق على فاتورة مفتوحة",
+    "applyToNone": "عدم التطبيق على مستند محدد",
+    "notes": "ملاحظات",
+    "saveAndPost": "حفظ وترحيل",
+    "balanceDue": "المتبقي",
+    "journal": "القيد",
+    "receivePayment": "استلام دفعة",
+    "payBill": "سداد الفاتورة",
+    "void": "إلغاء",
+    "filterType": "تصفية حسب النوع",
+    "allTypes": "كل الأنواع",
+    "filterStatus": "تصفية حسب الحالة",
+    "allStatuses": "كل الحالات",
+    "empty": "لا توجد معاملات بعد. اضغط + جديد لإضافة فاتورة مبيعات أو فاتورة مورد أو إشعار دائن أو دفعة.",
+    "newContact": "إضافة عميل أو مورد",
+    "contactKind": "النوع",
+    "phone": "الهاتف",
+    "emptyContacts": "لا يوجد عملاء أو موردون بعد.",
+    "confirmDeleteContact": "حذف جهة التعامل هذه؟",
+    "confirmDeleteDraft": "حذف هذه المسودة؟",
+    "confirmVoid": "إلغاء هذه المعاملة؟ سيتم ترحيل قيد عكسي تلقائياً."
   }
 }

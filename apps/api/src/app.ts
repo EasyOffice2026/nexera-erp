@@ -29,6 +29,8 @@ import {
 import { createAdvancedReportsService } from './modules/reports/advanced-reports.service';
 import { createBankRouter } from './modules/bank/bank.router';
 import { createBankService } from './modules/bank/bank.service';
+import { createTransactionsRouter } from './modules/transactions/transactions.router';
+import { createTransactionsService } from './modules/transactions/transactions.service';
 import { createXbrlRouter } from './modules/xbrl/xbrl.router';
 import { createXbrlService } from './modules/xbrl/xbrl.service';
 import { createReportsRouter } from './modules/reports/reports.router';
@@ -134,6 +136,11 @@ export function createApp({ prisma, config, hasher, now, log }: AppDeps) {
     '/companies/:companyId/bank',
     auth,
     createBankRouter(createBankService({ prisma, ...(now ? { now } : {}) })),
+  );
+  v1.use(
+    '/companies/:companyId/transactions',
+    auth,
+    createTransactionsRouter(createTransactionsService({ prisma, ...(now ? { now } : {}) })),
   );
   const advancedReports = createAdvancedReportsService({ prisma });
   v1.use('/companies/:companyId/reports', auth, createAdvancedReportsRouter(advancedReports));

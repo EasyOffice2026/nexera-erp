@@ -7,6 +7,7 @@ import { useCompanies, useName } from './company';
 
 const sections = [
   'dashboard',
+  'transactions',
   'journals',
   'accounts',
   'periods',

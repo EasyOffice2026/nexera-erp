@@ -27,6 +27,10 @@ async function removeTenant(slug: string) {
   const tenant = await prisma.tenant.findUnique({ where: { slug } });
   if (!tenant) return;
   const tenantId = tenant.id;
+  await prisma.transactionLine.deleteMany({ where: { transaction: { tenantId } } });
+  await prisma.transaction.updateMany({ where: { tenantId }, data: { appliedToId: null } });
+  await prisma.transaction.deleteMany({ where: { tenantId } });
+  await prisma.contact.deleteMany({ where: { tenantId } });
   await prisma.bankStatementLine.deleteMany({ where: { tenantId } });
   await prisma.bankStatement.deleteMany({ where: { tenantId } });
   await prisma.bankRule.deleteMany({ where: { tenantId } });
