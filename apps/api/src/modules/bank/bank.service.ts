@@ -760,10 +760,13 @@ export function createBankService(deps: { prisma: PrismaClient; now?: () => Date
         if (line.journalLineId || book.bankLine) {
           throw errors.conflict('BANK_LINE_MATCHED', 'This line is already matched');
         }
-        await tx.bankStatementLine.update({
-          where: { id: line.id },
+        const updated = await tx.bankStatementLine.updateMany({
+          where: { id: line.id, journalLineId: null },
           data: { journalLineId: book.id, matchedById: actor.userId, matchedAt: now() },
         });
+        if (updated.count !== 1) {
+          throw errors.conflict('BANK_LINE_MATCHED', 'This line is already matched');
+        }
         await audit(tx, actor, 'bank_line.match', bank.id, { lineId, journalLineId });
       });
       return toBankLine(await loadLine(prisma, bank, lineId), bank);
