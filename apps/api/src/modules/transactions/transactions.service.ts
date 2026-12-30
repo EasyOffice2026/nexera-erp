@@ -1507,10 +1507,12 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
         }
         const runDate = overrideDate ? parseDate(overrideDate) : template.nextRunDate;
         if (template.endDate && runDate > template.endDate) {
-          await tx.recurringTemplate.update({
-            where: { id: template.id },
-            data: { isActive: false },
-          });
+          if (!overrideDate) {
+            await tx.recurringTemplate.update({
+              where: { id: template.id },
+              data: { isActive: false },
+            });
+          }
           return null;
         }
         const lines = storedLinesSchema.parse(template.lines);
