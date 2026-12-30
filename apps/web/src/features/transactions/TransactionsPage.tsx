@@ -60,10 +60,21 @@ const BILL_TYPES: TransactionType[] = [
   'SUPPLIER_PAYMENT',
 ];
 
+function defaultReceivableAccount(accounts: readonly Account[]): string {
+  const receivables = accounts.filter((a) => a.subtype === 'receivable');
+  return (
+    receivables.find((a) => a.code === '1260')?.id ??
+    receivables.find((a) => /customer|corporate|trade/i.test(a.name.en))?.id ??
+    receivables[0]?.id ??
+    accounts.find((a) => a.code.startsWith('12'))?.id ??
+    ''
+  );
+}
+
 function defaultCounterAccount(type: TransactionType, accounts: readonly Account[]): string {
   const bySubtype = (sub: string) => accounts.find((a) => a.subtype === sub)?.id;
   if (type === 'SALES_INVOICE' || type === 'SALES_CREDIT_NOTE') {
-    return bySubtype('receivable') ?? accounts.find((a) => a.code.startsWith('12'))?.id ?? '';
+    return defaultReceivableAccount(accounts);
   }
   if (type === 'SUPPLIER_BILL' || type === 'SUPPLIER_CREDIT_NOTE') {
     return bySubtype('payable') ?? accounts.find((a) => a.code.startsWith('21'))?.id ?? '';
@@ -74,7 +85,7 @@ function defaultCounterAccount(type: TransactionType, accounts: readonly Account
 function defaultLineAccount(type: TransactionType, accounts: readonly Account[]): string {
   const bySubtype = (sub: string) => accounts.find((a) => a.subtype === sub)?.id;
   if (type === 'CUSTOMER_PAYMENT') {
-    return bySubtype('receivable') ?? accounts.find((a) => a.code.startsWith('12'))?.id ?? '';
+    return defaultReceivableAccount(accounts);
   }
   if (type === 'SUPPLIER_PAYMENT') {
     return bySubtype('payable') ?? accounts.find((a) => a.code.startsWith('21'))?.id ?? '';
