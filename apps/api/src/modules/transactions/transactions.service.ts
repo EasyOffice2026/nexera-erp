@@ -1487,6 +1487,7 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
       templateId: string,
       overrideDate?: string,
       canPost = true,
+      maxNextRunDate?: Date,
     ): Promise<Transaction> {
       await findCompany(prisma, actor.tenantId, companyId);
       const result = await prisma.$transaction(async (tx) => {
@@ -1498,8 +1499,21 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
         const template = await tx.recurringTemplate.findUniqueOrThrow({
           where: { id: templateId },
         });
-        const lines = storedLinesSchema.parse(template.lines);
+        if (!template.isActive) {
+          throw errors.rule('RECURRING_INACTIVE', 'Recurring template is inactive');
+        }
+        if (maxNextRunDate && template.nextRunDate > maxNextRunDate) {
+          throw errors.rule('RECURRING_NOT_DUE', 'Recurring template is not due yet');
+        }
         const runDate = overrideDate ? parseDate(overrideDate) : template.nextRunDate;
+        if (template.endDate && runDate > template.endDate) {
+          await tx.recurringTemplate.update({
+            where: { id: template.id },
+            data: { isActive: false },
+          });
+          return null;
+        }
+        const lines = storedLinesSchema.parse(template.lines);
         const shouldPost = template.autoPost && canPost;
         const created = await createInTx(tx, actor, companyId, {
           type: template.type,
@@ -1525,6 +1539,9 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
         });
         return created;
       });
+      if (!result) {
+        throw errors.rule('RECURRING_EXPIRED', 'Recurring template has passed its end date');
+      }
       return toTransaction(result);
     },
 
@@ -1548,9 +1565,17 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
       const failed: { templateId: string; name: string; message: string }[] = [];
       for (const tpl of due) {
         try {
-          const tx = await this.runRecurring(actor, companyId, tpl.id, undefined, canPost);
+          const tx = await this.runRecurring(actor, companyId, tpl.id, undefined, canPost, cutoff);
           created.push(tx);
         } catch (err) {
+          const code = (err as { code?: string } | null)?.code;
+          if (
+            code === 'RECURRING_NOT_DUE' ||
+            code === 'RECURRING_INACTIVE' ||
+            code === 'RECURRING_EXPIRED'
+          ) {
+            continue;
+          }
           failed.push({
             templateId: tpl.id,
             name: tpl.name,
