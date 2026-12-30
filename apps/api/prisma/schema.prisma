@@ -133,9 +133,11 @@ model Company {
   fiscalYears  FiscalYear[]
   periods      Period[]
   journals     JournalEntry[]
-  bankAccounts BankAccount[]
-  contacts     Contact[]
-  transactions Transaction[]
+  bankAccounts       BankAccount[]
+  contacts           Contact[]
+  transactions       Transaction[]
+  taxRates           TaxRate[]
+  recurringTemplates RecurringTemplate[]
 
   @@unique([tenantId, crNumber])
   @@index([tenantId])
@@ -199,8 +201,10 @@ model Account {
   children Account[]     @relation("AccountTree")
   lines               JournalLine[]
   bank                BankAccount?
-  counterTransactions Transaction[]     @relation("TransactionCounterAccount")
+  counterTransactions Transaction[]       @relation("TransactionCounterAccount")
   transactionLines    TransactionLine[]
+  taxRates            TaxRate[]           @relation("TaxRateAccount")
+  recurringTemplates  RecurringTemplate[] @relation("RecurringCounterAccount")
 
   @@unique([companyId, code])
   @@map("accounts")
@@ -460,6 +464,8 @@ enum TransactionType {
   EXPENSE
   CUSTOMER_PAYMENT
   SUPPLIER_PAYMENT
+  ESTIMATE
+  PURCHASE_ORDER
 
   @@map("transaction_type")
 }
@@ -469,8 +475,18 @@ enum TransactionStatus {
   POSTED
   PAID
   VOID
+  CONVERTED
 
   @@map("transaction_status")
+}
+
+enum RecurrenceFrequency {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+
+  @@map("recurrence_frequency")
 }
 
 model Contact {
@@ -486,8 +502,9 @@ model Contact {
   createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company      Company       @relation(fields: [companyId], references: [id])
-  transactions Transaction[]
+  company            Company             @relation(fields: [companyId], references: [id])
+  transactions       Transaction[]
+  recurringTemplates RecurringTemplate[]
 
   @@index([companyId, kind])
   @@map("contacts")
@@ -508,10 +525,13 @@ model Transaction {
   counterAccountId String            @map("counter_account_id") @db.Uuid
   reference        String            @default("")
   notes            String            @default("")
+  subtotalAmount   Decimal           @default(0) @map("subtotal_amount") @db.Decimal(18, 3)
+  taxAmount        Decimal           @default(0) @map("tax_amount") @db.Decimal(18, 3)
   totalAmount      Decimal           @default(0) @map("total_amount") @db.Decimal(18, 3)
   paidAmount       Decimal           @default(0) @map("paid_amount") @db.Decimal(18, 3)
   journalEntryId   String?           @unique @map("journal_entry_id") @db.Uuid
   appliedToId      String?           @map("applied_to_id") @db.Uuid
+  convertedFromId  String?           @map("converted_from_id") @db.Uuid
   createdById      String?           @map("created_by_id") @db.Uuid
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -522,6 +542,8 @@ model Transaction {
   journalEntry   JournalEntry?     @relation(fields: [journalEntryId], references: [id])
   appliedTo      Transaction?      @relation("AppliedTransaction", fields: [appliedToId], references: [id], onDelete: SetNull)
   appliedBy      Transaction[]     @relation("AppliedTransaction")
+  convertedFrom  Transaction?      @relation("ConvertedTransaction", fields: [convertedFromId], references: [id], onDelete: SetNull)
+  convertedTo    Transaction[]     @relation("ConvertedTransaction")
   lines          TransactionLine[]
 
   @@index([companyId, type, date])
@@ -535,14 +557,67 @@ model TransactionLine {
   lineNo        Int     @map("line_no")
   accountId     String  @map("account_id") @db.Uuid
   branchId      String? @map("branch_id") @db.Uuid
+  taxRateId     String? @map("tax_rate_id") @db.Uuid
   description   String  @default("")
   amount        Decimal @default(0) @db.Decimal(18, 3)
+  taxAmount     Decimal @default(0) @map("tax_amount") @db.Decimal(18, 3)
 
   transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   account     Account     @relation(fields: [accountId], references: [id])
   branch      Branch?     @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  taxRate     TaxRate?    @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
 
   @@unique([transactionId, lineNo])
   @@index([accountId])
   @@map("transaction_lines")
+}
+
+model TaxRate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  // Percentage rate, e.g. 5.000 for 5% VAT or 15.000 for 15% VAT.
+  rate      Decimal  @db.Decimal(6, 3)
+  accountId String   @map("account_id") @db.Uuid
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company          Company           @relation(fields: [companyId], references: [id])
+  account          Account           @relation("TaxRateAccount", fields: [accountId], references: [id])
+  transactionLines TransactionLine[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("tax_rates")
+}
+
+model RecurringTemplate {
+  id               String              @id @default(uuid(7)) @db.Uuid
+  tenantId         String              @map("tenant_id") @db.Uuid
+  companyId        String              @map("company_id") @db.Uuid
+  name             String
+  type             TransactionType
+  frequency        RecurrenceFrequency @default(MONTHLY)
+  nextRunDate      DateTime            @map("next_run_date") @db.Date
+  endDate          DateTime?           @map("end_date") @db.Date
+  autoPost         Boolean             @default(false) @map("auto_post")
+  contactId        String?             @map("contact_id") @db.Uuid
+  counterAccountId String              @map("counter_account_id") @db.Uuid
+  reference        String              @default("")
+  notes            String              @default("")
+  lines            Json
+  isActive         Boolean             @default(true) @map("is_active")
+  lastRunAt        DateTime?           @map("last_run_at") @db.Timestamptz(3)
+  createdById      String?             @map("created_by_id") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company        Company  @relation(fields: [companyId], references: [id])
+  contact        Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  counterAccount Account  @relation("RecurringCounterAccount", fields: [counterAccountId], references: [id])
+
+  @@index([companyId, isActive, nextRunDate])
+  @@map("recurring_templates")
 }

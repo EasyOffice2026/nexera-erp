@@ -5,6 +5,7 @@ import {
   type Contact,
   type ContactKind,
   type Page,
+  type TaxRate,
   type Transaction,
   type TransactionStatus,
   type TransactionType,
@@ -34,13 +35,15 @@ import {
 import { request } from '../../lib/api';
 import { filsOrZero, query, today } from '../../lib/format';
 import { useCan } from '../auth/auth-context';
+import { ContactStatementView, RecurringPanel, TaxRatesPanel } from './TransactionsExtras';
 
-type ViewTab = 'all' | 'sales' | 'bills' | 'contacts';
+type ViewTab = 'all' | 'sales' | 'bills' | 'contacts' | 'recurring' | 'tax';
 
 interface LineDraft {
   key: number;
   accountId: string;
   branchId: string;
+  taxRateId: string;
   description: string;
   amount: string;
 }
@@ -50,12 +53,19 @@ const emptyLine = (accountId = '', amount = '', description = ''): LineDraft => 
   key: nextLineKey++,
   accountId,
   branchId: '',
+  taxRateId: '',
   description,
   amount,
 });
 
-const SALES_TYPES: TransactionType[] = ['SALES_INVOICE', 'SALES_CREDIT_NOTE', 'CUSTOMER_PAYMENT'];
+const SALES_TYPES: TransactionType[] = [
+  'ESTIMATE',
+  'SALES_INVOICE',
+  'SALES_CREDIT_NOTE',
+  'CUSTOMER_PAYMENT',
+];
 const BILL_TYPES: TransactionType[] = [
+  'PURCHASE_ORDER',
   'SUPPLIER_BILL',
   'SUPPLIER_CREDIT_NOTE',
   'EXPENSE',
@@ -75,10 +85,10 @@ function defaultReceivableAccount(accounts: readonly Account[]): string {
 
 function defaultCounterAccount(type: TransactionType, accounts: readonly Account[]): string {
   const bySubtype = (sub: string) => accounts.find((a) => a.subtype === sub)?.id;
-  if (type === 'SALES_INVOICE' || type === 'SALES_CREDIT_NOTE') {
+  if (type === 'SALES_INVOICE' || type === 'SALES_CREDIT_NOTE' || type === 'ESTIMATE') {
     return defaultReceivableAccount(accounts);
   }
-  if (type === 'SUPPLIER_BILL' || type === 'SUPPLIER_CREDIT_NOTE') {
+  if (type === 'SUPPLIER_BILL' || type === 'SUPPLIER_CREDIT_NOTE' || type === 'PURCHASE_ORDER') {
     return bySubtype('payable') ?? accounts.find((a) => a.code.startsWith('21'))?.id ?? '';
   }
   return bySubtype('bank') ?? bySubtype('cash') ?? '';
@@ -105,6 +115,8 @@ function statusBadgeClass(status: TransactionStatus): string {
   switch (status) {
     case 'PAID':
       return 'bg-emerald-50 text-emerald-700';
+    case 'CONVERTED':
+      return 'bg-purple-50 text-purple-700';
     case 'POSTED':
       return 'bg-blue-50 text-blue-700';
     case 'VOID':
@@ -178,6 +190,16 @@ function QuickCreateMenu({
               className={itemClass}
               onClick={() => {
                 setOpen(false);
+                onPickType('ESTIMATE');
+              }}
+            >
+              {t('transactions.types.ESTIMATE')}
+            </button>
+            <button
+              type="button"
+              className={itemClass}
+              onClick={() => {
+                setOpen(false);
                 onPickType('SALES_CREDIT_NOTE');
               }}
             >
@@ -227,6 +249,16 @@ function QuickCreateMenu({
               }}
             >
               {t('transactions.types.SUPPLIER_CREDIT_NOTE')}
+            </button>
+            <button
+              type="button"
+              className={itemClass}
+              onClick={() => {
+                setOpen(false);
+                onPickType('PURCHASE_ORDER');
+              }}
+            >
+              {t('transactions.types.PURCHASE_ORDER')}
             </button>
             <button
               type="button"
@@ -285,6 +317,7 @@ function TransactionForm({
   applyTarget,
   accounts,
   contacts,
+  taxRates,
   openDocuments,
   onClose,
   onSaved,
@@ -293,6 +326,7 @@ function TransactionForm({
   applyTarget: Transaction | null;
   accounts: readonly Account[];
   contacts: readonly Contact[];
+  taxRates: readonly TaxRate[];
   openDocuments: readonly Transaction[];
   onClose: () => void;
   onSaved: () => void;
@@ -356,7 +390,24 @@ function TransactionForm({
     [accounts, counterAccountId],
   );
 
-  const totalFils = lines.reduce((sum, row) => sum + filsOrZero(row.amount), 0n);
+  const allowsTax = type !== 'CUSTOMER_PAYMENT' && type !== 'SUPPLIER_PAYMENT';
+  const activeTaxRates = useMemo(() => taxRates.filter((r) => r.isActive), [taxRates]);
+  const taxRateById = useMemo(
+    () => new Map(activeTaxRates.map((r) => [r.id, r])),
+    [activeTaxRates],
+  );
+
+  const subtotalFils = lines.reduce((sum, row) => sum + filsOrZero(row.amount), 0n);
+  const taxFils = allowsTax
+    ? lines.reduce((sum, row) => {
+        const rate = row.taxRateId ? taxRateById.get(row.taxRateId) : undefined;
+        if (!rate) return sum;
+        const milliPct = BigInt(Math.round(Number(rate.rate) * 1000));
+        const amt = filsOrZero(row.amount);
+        return sum + (amt > 0n && milliPct > 0n ? (amt * milliPct + 50_000n) / 100_000n : 0n);
+      }, 0n)
+    : 0n;
+  const totalFils = subtotalFils + taxFils;
 
   const submit = useMutation({
     mutationFn: (post: boolean) =>
@@ -378,6 +429,7 @@ function TransactionForm({
             .map((row) => ({
               accountId: row.accountId,
               branchId: row.branchId || null,
+              taxRateId: allowsTax && row.taxRateId ? row.taxRateId : null,
               description: row.description,
               amount: row.amount.trim() || '0',
             })),
@@ -569,6 +621,7 @@ function TransactionForm({
             <tr>
               <th className={thClass}>{t('journals.account')}</th>
               <th className={thClass}>{t('common.branch')}</th>
+              {allowsTax && <th className={thClass}>{t('transactions.taxRate')}</th>}
               <th className={thClass}>{t('common.description')}</th>
               <th className={`${thClass} w-36 text-end`}>{t('journals.amount')}</th>
               <th className={thClass} />
@@ -600,6 +653,22 @@ function TransactionForm({
                     ))}
                   </select>
                 </td>
+                {allowsTax && (
+                  <td className={tdClass}>
+                    <select
+                      className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                      value={row.taxRateId}
+                      onChange={(e) => updateLine(row.key, { taxRateId: e.target.value })}
+                    >
+                      <option value="">{t('transactions.noTax')}</option>
+                      {activeTaxRates.map((tr) => (
+                        <option key={tr.id} value={tr.id}>
+                          {tr.name} ({tr.rate}%)
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                )}
                 <td className={tdClass}>
                   <input
                     className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
@@ -641,7 +710,14 @@ function TransactionForm({
         >
           + {t('journals.addLine')}
         </button>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          {taxFils > 0n && (
+            <div className="text-xs text-slate-600">
+              {t('transactions.subtotal')}:{' '}
+              <Amount value={(Number(subtotalFils) / 1000).toFixed(3)} /> · {t('transactions.tax')}:{' '}
+              <Amount value={(Number(taxFils) / 1000).toFixed(3)} />
+            </div>
+          )}
           <div className="text-sm font-medium text-slate-700">
             {t('common.total')}: <Amount value={(Number(totalFils) / 1000).toFixed(3)} />
           </div>
@@ -685,6 +761,7 @@ function ContactsPanel({
   const { t } = useTranslation();
   const companyId = useCompanyId();
   const canWrite = useCan('journals.write');
+  const [statementContact, setStatementContact] = useState<Contact | null>(null);
   const [form, setForm] = useState<{
     kind: ContactKind;
     name: string;
@@ -721,6 +798,12 @@ function ContactsPanel({
 
   return (
     <div className="space-y-4">
+      {statementContact && (
+        <ContactStatementView
+          contact={statementContact}
+          onClose={() => setStatementContact(null)}
+        />
+      )}
       {canWrite && (
         <Card className="p-4">
           <h2 className="mb-3 font-semibold">{t('transactions.newContact')}</h2>
@@ -787,13 +870,13 @@ function ContactsPanel({
               <th className={thClass}>{t('transactions.contactKind')}</th>
               <th className={thClass}>{t('auth.email')}</th>
               <th className={thClass}>{t('transactions.phone')}</th>
-              {canWrite && <th className={thClass} />}
+              <th className={thClass} />
             </tr>
           </thead>
           <tbody>
             {contacts.length === 0 ? (
               <tr>
-                <td colSpan={canWrite ? 5 : 4} className="p-6 text-center text-sm text-slate-400">
+                <td colSpan={5} className="p-6 text-center text-sm text-slate-400">
                   {t('transactions.emptyContacts')}
                 </td>
               </tr>
@@ -804,22 +887,31 @@ function ContactsPanel({
                   <td className={tdClass}>{t(`transactions.kinds.${c.kind}`)}</td>
                   <td className={tdClass}>{c.email || '—'}</td>
                   <td className={tdClass}>{c.phone || '—'}</td>
-                  {canWrite && (
-                    <td className={`${tdClass} text-end`}>
+                  <td className={`${tdClass} text-end`}>
+                    <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
-                        className={dangerButtonClass}
-                        disabled={remove.isPending}
-                        onClick={() => {
-                          if (window.confirm(t('transactions.confirmDeleteContact'))) {
-                            remove.mutate(c.id);
-                          }
-                        }}
+                        className={secondaryButtonClass}
+                        onClick={() => setStatementContact(c)}
                       >
-                        {t('common.delete')}
+                        {t('transactions.statement')}
                       </button>
-                    </td>
-                  )}
+                      {canWrite && (
+                        <button
+                          type="button"
+                          className={dangerButtonClass}
+                          disabled={remove.isPending}
+                          onClick={() => {
+                            if (window.confirm(t('transactions.confirmDeleteContact'))) {
+                              remove.mutate(c.id);
+                            }
+                          }}
+                        >
+                          {t('common.delete')}
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))
             )}
@@ -837,6 +929,7 @@ export function TransactionsPage() {
   const canPost = useCan('journals.post');
   const client = useQueryClient();
   const accountsQuery = useAccounts(companyId);
+  const branchesQuery = useBranches(companyId);
 
   const [tab, setTab] = useState<ViewTab>('all');
   const [typeFilter, setTypeFilter] = useState<TransactionType | ''>('');
@@ -858,6 +951,11 @@ export function TransactionsPage() {
     queryFn: () => request<Contact[]>(`/companies/${companyId}/transactions/contacts`),
   });
 
+  const taxRatesQuery = useQuery({
+    queryKey: ['transactions-tax-rates', companyId],
+    queryFn: () => request<TaxRate[]>(`/companies/${companyId}/transactions/tax-rates`),
+  });
+
   const listQuery = useQuery({
     queryKey: ['transactions', companyId, typeFilter, statusFilter],
     queryFn: () =>
@@ -874,9 +972,19 @@ export function TransactionsPage() {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['transactions', companyId] }),
       client.invalidateQueries({ queryKey: ['transactions-contacts', companyId] }),
+      client.invalidateQueries({ queryKey: ['transactions-tax-rates', companyId] }),
       client.invalidateQueries({ queryKey: ['journals', companyId] }),
     ]);
   };
+
+  const convertTx = useMutation({
+    mutationFn: (id: string) =>
+      request<Transaction>(`/companies/${companyId}/transactions/${id}/convert`, {
+        method: 'POST',
+        body: { post: canPost },
+      }),
+    onSuccess: invalidate,
+  });
 
   const postDraft = useMutation({
     mutationFn: (id: string) =>
@@ -929,7 +1037,7 @@ export function TransactionsPage() {
       </PageHeader>
 
       <div className="mb-4 flex flex-wrap gap-1">
-        {(['all', 'sales', 'bills', 'contacts'] as const).map((key) => (
+        {(['all', 'sales', 'bills', 'contacts', 'recurring', 'tax'] as const).map((key) => (
           <button
             key={key}
             type="button"
@@ -950,6 +1058,7 @@ export function TransactionsPage() {
           applyTarget={applyTarget}
           accounts={postableAccounts}
           contacts={contactsQuery.data ?? []}
+          taxRates={taxRatesQuery.data ?? []}
           openDocuments={openDocuments}
           onClose={() => {
             setCreatingType(null);
@@ -969,6 +1078,20 @@ export function TransactionsPage() {
           initialKind={newContactKind}
           onChanged={() => void invalidate()}
         />
+      ) : tab === 'recurring' ? (
+        <RecurringPanel
+          accounts={postableAccounts}
+          branches={branchesQuery.data ?? []}
+          contacts={contactsQuery.data ?? []}
+          taxRates={taxRatesQuery.data ?? []}
+          onGenerated={() => void invalidate()}
+        />
+      ) : tab === 'tax' ? (
+        <TaxRatesPanel
+          accounts={postableAccounts}
+          taxRates={taxRatesQuery.data ?? []}
+          onChanged={() => void invalidate()}
+        />
       ) : (
         <Card className="overflow-x-auto p-0">
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
@@ -981,9 +1104,11 @@ export function TransactionsPage() {
               <option value="">{t('transactions.allTypes')}</option>
               {(
                 [
+                  'ESTIMATE',
                   'SALES_INVOICE',
                   'SALES_CREDIT_NOTE',
                   'CUSTOMER_PAYMENT',
+                  'PURCHASE_ORDER',
                   'SUPPLIER_BILL',
                   'SUPPLIER_CREDIT_NOTE',
                   'EXPENSE',
@@ -1002,7 +1127,7 @@ export function TransactionsPage() {
               onChange={(e) => setStatusFilter(e.target.value as TransactionStatus | '')}
             >
               <option value="">{t('transactions.allStatuses')}</option>
-              {(['DRAFT', 'POSTED', 'PAID', 'VOID'] as const).map((status) => (
+              {(['DRAFT', 'POSTED', 'PAID', 'CONVERTED', 'VOID'] as const).map((status) => (
                 <option key={status} value={status}>
                   {t(`transactions.statuses.${status}`)}
                 </option>
@@ -1010,9 +1135,11 @@ export function TransactionsPage() {
             </select>
           </div>
 
-          {(postDraft.error || voidTx.error || deleteDraft.error) && (
+          {(postDraft.error || voidTx.error || deleteDraft.error || convertTx.error) && (
             <div className="p-3">
-              <ErrorText error={postDraft.error ?? voidTx.error ?? deleteDraft.error} />
+              <ErrorText
+                error={postDraft.error ?? voidTx.error ?? deleteDraft.error ?? convertTx.error}
+              />
             </div>
           )}
 
@@ -1078,6 +1205,30 @@ export function TransactionsPage() {
                       </td>
                       <td className={`${tdClass} whitespace-nowrap text-end`}>
                         <div className="inline-flex items-center gap-1.5">
+                          {canWrite &&
+                            (row.status === 'DRAFT' || row.status === 'POSTED') &&
+                            row.type === 'ESTIMATE' && (
+                              <button
+                                type="button"
+                                className={secondaryButtonClass}
+                                disabled={convertTx.isPending}
+                                onClick={() => convertTx.mutate(row.id)}
+                              >
+                                {t('transactions.convertToInvoice')}
+                              </button>
+                            )}
+                          {canWrite &&
+                            (row.status === 'DRAFT' || row.status === 'POSTED') &&
+                            row.type === 'PURCHASE_ORDER' && (
+                              <button
+                                type="button"
+                                className={secondaryButtonClass}
+                                disabled={convertTx.isPending}
+                                onClick={() => convertTx.mutate(row.id)}
+                              >
+                                {t('transactions.convertToBill')}
+                              </button>
+                            )}
                           {canPost && row.status === 'POSTED' && row.type === 'SALES_INVOICE' && (
                             <button
                               type="button"
