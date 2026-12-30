@@ -629,11 +629,20 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
         }
         const totalFils = decimalToFils(row.totalAmount);
         if (row.journalEntryId) {
-          const originalJournal = await tx.journalEntry.findUnique({
-            where: { id: row.journalEntryId },
-            select: { reversedBy: { select: { id: true } } },
-          });
-          if (!originalJournal?.reversedBy) {
+          let tipId = row.journalEntryId;
+          let depth = 0;
+          while (true) {
+            const next = await tx.journalEntry.findUnique({
+              where: { id: tipId },
+              select: { reversedBy: { select: { id: true } } },
+            });
+            if (!next?.reversedBy) break;
+            tipId = next.reversedBy.id;
+            depth += 1;
+          }
+          // Even depth means the original entry is still net-active in the ledger (not reversed,
+          // or its reversal was itself reversed), so we must post a reversal linked to the tip.
+          if (depth % 2 === 0) {
             const originalLines = buildJournalLines(
               row.type,
               row.counterAccountId,
@@ -700,7 +709,7 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
                 description: `Void ${LABEL[row.type]} ${row.number}`.slice(0, 500),
                 reference: (row.reference || row.number).slice(0, 100),
                 source: 'REVERSAL',
-                reversesId: row.journalEntryId,
+                reversesId: tipId,
                 lines: flippedLines,
               },
               now(),
