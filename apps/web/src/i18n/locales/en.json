@@ -59,7 +59,9 @@
     "company": "Company",
     "xbrl": "XBRL",
     "bank": "Bank",
-    "users": "Users"
+    "users": "Users",
+    "accounting": "Accounting",
+    "organization": "Organization"
   },
   "dashboard": {
     "thisMonth": "This month",

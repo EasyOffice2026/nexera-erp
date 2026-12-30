@@ -13,7 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useAccounts, useBranches, useCompanyId, useName } from '../../app/company';
 import { AccountPicker } from '../../components/AccountPicker';
 import {
@@ -936,13 +936,58 @@ export function TransactionsPage() {
   const client = useQueryClient();
   const accountsQuery = useAccounts(companyId);
   const branchesQuery = useBranches(companyId);
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<ViewTab>('all');
+  const tabParam = searchParams.get('tab');
+  const tab: ViewTab =
+    tabParam === 'sales' ||
+    tabParam === 'bills' ||
+    tabParam === 'contacts' ||
+    tabParam === 'recurring' ||
+    tabParam === 'tax'
+      ? tabParam
+      : 'all';
+
+  function setTab(next: ViewTab) {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'all') params.delete('tab');
+    else params.set('tab', next);
+    setSearchParams(params, { replace: true });
+  }
+
   const [typeFilter, setTypeFilter] = useState<TransactionType | ''>('');
   const [statusFilter, setStatusFilter] = useState<TransactionStatus | ''>('');
   const [creatingType, setCreatingType] = useState<TransactionType | null>(null);
   const [applyTarget, setApplyTarget] = useState<Transaction | null>(null);
   const [newContactKind, setNewContactKind] = useState<ContactKind | null>(null);
+
+  const newParam = searchParams.get('new');
+  const urlCreatingType: TransactionType | null =
+    newParam &&
+    [
+      'ESTIMATE',
+      'SALES_INVOICE',
+      'SALES_CREDIT_NOTE',
+      'PURCHASE_ORDER',
+      'SUPPLIER_BILL',
+      'SUPPLIER_CREDIT_NOTE',
+      'EXPENSE',
+      'CUSTOMER_PAYMENT',
+      'SUPPLIER_PAYMENT',
+    ].includes(newParam)
+      ? (newParam as TransactionType)
+      : null;
+  const activeCreatingType = creatingType ?? urlCreatingType;
+
+  function closeCreateForm() {
+    setCreatingType(null);
+    setApplyTarget(null);
+    if (searchParams.has('new')) {
+      const params = new URLSearchParams(searchParams);
+      params.delete('new');
+      setSearchParams(params, { replace: true });
+    }
+  }
 
   const postableAccounts = useMemo(
     () =>
@@ -1057,22 +1102,18 @@ export function TransactionsPage() {
         ))}
       </div>
 
-      {creatingType && (
+      {activeCreatingType && (
         <TransactionForm
-          key={`${creatingType}-${applyTarget?.id ?? 'new'}`}
-          type={creatingType}
+          key={`${activeCreatingType}-${applyTarget?.id ?? 'new'}`}
+          type={activeCreatingType}
           applyTarget={applyTarget}
           accounts={postableAccounts}
           contacts={contactsQuery.data ?? []}
           taxRates={taxRatesQuery.data ?? []}
           openDocuments={openDocuments}
-          onClose={() => {
-            setCreatingType(null);
-            setApplyTarget(null);
-          }}
+          onClose={closeCreateForm}
           onSaved={() => {
-            setCreatingType(null);
-            setApplyTarget(null);
+            closeCreateForm();
             void invalidate();
           }}
         />

@@ -59,7 +59,9 @@
     "company": "الشركة",
     "xbrl": "XBRL",
     "bank": "البنك",
-    "users": "المستخدمون"
+    "users": "المستخدمون",
+    "accounting": "المحاسبة",
+    "organization": "المؤسسة"
   },
   "dashboard": {
     "thisMonth": "هذا الشهر",
