@@ -9,10 +9,12 @@ import type {
 } from '@nexera/shared';
 import { writeAudit } from '../../lib/audit';
 import { asName, findCompany } from '../../lib/company-scope';
+import { addDays, addMonths } from '../../lib/dates';
 import { errors } from '../../lib/http-errors';
 import type { PrismaClient } from '../../lib/prisma';
 import type { Actor } from '../../middleware/authenticate';
 import { Prisma } from '../../generated/prisma/client';
+import { fiscalYearName } from '../periods/periods.service';
 import { restaurantChartOfAccounts } from './chart-template';
 
 type CompanyRow = Prisma.CompanyGetPayload<object>;
@@ -82,6 +84,39 @@ async function seedChartOfAccounts(
   }
 }
 
+// Opens the financial year covering today so a newly created company can post immediately.
+async function seedCurrentFiscalYear(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  companyId: string,
+  fiscalYearEndMonth: number,
+  today: Date,
+) {
+  const startMonth = (fiscalYearEndMonth % 12) + 1;
+  const startYear =
+    today.getUTCMonth() + 1 >= startMonth ? today.getUTCFullYear() : today.getUTCFullYear() - 1;
+  const start = new Date(Date.UTC(startYear, startMonth - 1, 1));
+  const end = addDays(addMonths(start, 12), -1);
+  await tx.fiscalYear.create({
+    data: {
+      tenantId,
+      companyId,
+      name: fiscalYearName(start, end),
+      startDate: start,
+      endDate: end,
+      periods: {
+        create: Array.from({ length: 12 }, (_, index) => ({
+          tenantId,
+          companyId,
+          number: index + 1,
+          startDate: addMonths(start, index),
+          endDate: addDays(addMonths(start, index + 1), -1),
+        })),
+      },
+    },
+  });
+}
+
 export function createCompaniesService(deps: { prisma: PrismaClient }) {
   const { prisma } = deps;
 
@@ -112,6 +147,13 @@ export function createCompaniesService(deps: { prisma: PrismaClient }) {
             },
           });
           if (input.useTemplate) await seedChartOfAccounts(tx, actor.tenantId, row.id);
+          await seedCurrentFiscalYear(
+            tx,
+            actor.tenantId,
+            row.id,
+            row.fiscalYearEndMonth,
+            new Date(),
+          );
           await writeAudit(tx, {
             tenantId: actor.tenantId,
             userId: actor.userId,
@@ -187,6 +229,29 @@ export function createCompaniesService(deps: { prisma: PrismaClient }) {
       return toBrand(row);
     },
 
+    async deleteBrand(actor: Actor, companyId: string, brandId: string): Promise<void> {
+      await findCompany(prisma, actor.tenantId, companyId);
+      const brand = await prisma.brand.findFirst({ where: { id: brandId, companyId } });
+      if (!brand) throw errors.notFound('Brand');
+      const branches = await prisma.branch.count({ where: { brandId, companyId } });
+      if (branches > 0) {
+        throw errors.rule('BRAND_HAS_BRANCHES', 'Delete the branches of this brand first', {
+          branches,
+        });
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.brand.delete({ where: { id: brandId } });
+        await writeAudit(tx, {
+          tenantId: actor.tenantId,
+          userId: actor.userId,
+          action: 'brand.delete',
+          entityType: 'brand',
+          entityId: brandId,
+          ip: actor.ip,
+        });
+      });
+    },
+
     async listBranches(actor: Actor, companyId: string): Promise<Branch[]> {
       await findCompany(prisma, actor.tenantId, companyId);
       const rows = await prisma.branch.findMany({ where: { companyId }, orderBy: { code: 'asc' } });
@@ -223,6 +288,36 @@ export function createCompaniesService(deps: { prisma: PrismaClient }) {
         }
         throw error;
       }
+    },
+
+    async deleteBranch(actor: Actor, companyId: string, branchId: string): Promise<void> {
+      await findCompany(prisma, actor.tenantId, companyId);
+      const branch = await prisma.branch.findFirst({ where: { id: branchId, companyId } });
+      if (!branch) throw errors.notFound('Branch');
+      const used = await prisma.journalLine.count({ where: { branchId } });
+      if (used > 0) {
+        throw errors.rule(
+          'BRANCH_IN_USE',
+          'This branch is used in journal entries and cannot be deleted',
+          { lines: used },
+        );
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.bankRule.updateMany({
+          where: { branchId, companyId },
+          data: { branchId: null },
+        });
+        await tx.branch.delete({ where: { id: branchId } });
+        await writeAudit(tx, {
+          tenantId: actor.tenantId,
+          userId: actor.userId,
+          action: 'branch.delete',
+          entityType: 'branch',
+          entityId: branchId,
+          data: { code: branch.code },
+          ip: actor.ip,
+        });
+      });
     },
   };
 }

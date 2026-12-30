@@ -47,6 +47,15 @@ export function createCompaniesRouter(service: CompaniesService): Router {
       .json(await service.createBrand(actorOf(req), id, parseWith(createBrandSchema, req.body)));
   });
 
+  router.delete('/:companyId/brands/:brandId', manage, async (req, res) => {
+    await service.deleteBrand(
+      actorOf(req),
+      parseWith(idSchema, req.params.companyId),
+      parseWith(idSchema, req.params.brandId),
+    );
+    res.status(204).end();
+  });
+
   router.get('/:companyId/branches', read, async (req, res) => {
     res.json(await service.listBranches(actorOf(req), parseWith(idSchema, req.params.companyId)));
   });
@@ -56,6 +65,15 @@ export function createCompaniesRouter(service: CompaniesService): Router {
     res
       .status(201)
       .json(await service.createBranch(actorOf(req), id, parseWith(createBranchSchema, req.body)));
+  });
+
+  router.delete('/:companyId/branches/:branchId', manage, async (req, res) => {
+    await service.deleteBranch(
+      actorOf(req),
+      parseWith(idSchema, req.params.companyId),
+      parseWith(idSchema, req.params.branchId),
+    );
+    res.status(204).end();
   });
 
   return router;

@@ -99,7 +99,9 @@
     "brand": "Brand",
     "empty": "No companies yet. Create the first one.",
     "select": "Choose a company to see its brands and branches.",
-    "open": "Open books"
+    "open": "Open books",
+    "confirmDeleteBrand": "Delete this brand?",
+    "confirmDeleteBranch": "Delete this branch?"
   },
   "accounts": {
     "title": "Chart of accounts",
@@ -279,7 +281,10 @@
     "MATCH_AMOUNT_DIFFERS": "The amounts are not the same.",
     "NO_STATEMENT_LINES": "No transactions were found with these columns. Check the heading row and the columns.",
     "RECONCILIATION_NOT_BALANCED": "Match every statement line first.",
-    "PAYLOAD_TOO_LARGE": "The file is too large. Import a shorter period."
+    "PAYLOAD_TOO_LARGE": "The file is too large. Import a shorter period.",
+    "BRAND_HAS_BRANCHES": "Delete this brand's branches first.",
+    "BRANCH_IN_USE": "This branch is used in journal entries and cannot be deleted.",
+    "BANK_HAS_MATCHED_LINES": "Undo all matched statement lines before deleting this bank account."
   },
   "xbrl": {
     "title": "XBRL file",
@@ -404,7 +409,15 @@
     "bankOnlyTitle": "At the bank, not yet in the books",
     "bookOnlyTitle": "In the books, not yet at the bank (for example cheques not yet cashed)",
     "unmatchedCount_one": "{{count}} line not matched",
-    "unmatchedCount_other": "{{count}} lines not matched"
+    "unmatchedCount_other": "{{count}} lines not matched",
+    "confirmDeleteAccount": "Delete bank account \"{{name}}\"? Any unmatched imported statement lines will also be removed.",
+    "openFiscalYear": "Open financial year {{year}}",
+    "selectAll": "Select all unmatched lines",
+    "selectedCount": "{{count}} lines selected",
+    "clearSelection": "Clear selection",
+    "bulkDescriptionHint": "Leave blank to keep each line's description",
+    "bulkPostButton": "Post and match ({{count}})",
+    "bulkPosted": "{{posted}} lines posted and matched."
   },
   "users": {
     "title": "Users",

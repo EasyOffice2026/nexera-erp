@@ -8,6 +8,8 @@ import {
   type BankReconciliation,
   type BankRule,
   bankDirections,
+  type BulkBankJournalResult,
+  type FiscalYear,
   guessMapping,
   kuwaitiBanks,
   type Page,
@@ -16,7 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
-import { useAccounts, useBranches, useCompanyId, useName } from '../../app/company';
+import { useAccounts, useBranches, useCompanies, useCompanyId, useName } from '../../app/company';
 import {
   Amount,
   buttonClass,
@@ -32,9 +34,10 @@ import {
   tdClass,
   thClass,
 } from '../../components/ui';
-import { request } from '../../lib/api';
+import { ApiError, request } from '../../lib/api';
 import { query, today } from '../../lib/format';
 import { readStatementFile } from '../../lib/statement-file';
+import { useCan } from '../auth/auth-context';
 
 const tabs = ['lines', 'import', 'rules', 'reconciliation'] as const;
 type Tab = (typeof tabs)[number];
@@ -401,6 +404,77 @@ function ImportTab({ bank }: { bank: BankAccountSummary }) {
   );
 }
 
+function fiscalYearStartFor(
+  date: string,
+  fiscalYearEndMonth: number,
+): {
+  startDate: string;
+  label: string;
+} {
+  const [yearPart, monthPart] = date.split('-').map(Number);
+  const year = yearPart || new Date().getUTCFullYear();
+  const month = monthPart || 1;
+  const startMonth = (fiscalYearEndMonth % 12) + 1;
+  const startYear = month >= startMonth ? year : year - 1;
+  const startDate = `${startYear}-${String(startMonth).padStart(2, '0')}-01`;
+  const label =
+    startMonth === 1 ? String(startYear) : `${startYear}/${String(startYear + 1).slice(-2)}`;
+  return { startDate, label };
+}
+
+function OpenPeriodAction({
+  error,
+  fallbackDate,
+  onOpened,
+}: {
+  error: unknown;
+  fallbackDate: string;
+  onOpened: () => void;
+}) {
+  const { t } = useTranslation();
+  const { companyId } = useBankBase();
+  const canManagePeriods = useCan('periods.manage');
+  const companies = useCompanies();
+  const client = useQueryClient();
+
+  const missingDate =
+    error instanceof ApiError && error.code === 'NO_PERIOD'
+      ? ((error.details as { date?: string } | undefined)?.date ?? fallbackDate)
+      : null;
+  const company = companies.data?.find((row) => row.id === companyId);
+  const target = missingDate
+    ? fiscalYearStartFor(missingDate, company?.fiscalYearEndMonth ?? 12)
+    : null;
+
+  const openYear = useMutation({
+    mutationFn: () =>
+      request<FiscalYear>(`/companies/${companyId}/fiscal-years`, {
+        method: 'POST',
+        body: { startDate: target!.startDate },
+      }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['fiscal-years', companyId] });
+      onOpened();
+    },
+  });
+
+  if (!target || !canManagePeriods) return null;
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className={secondaryButtonClass}
+        disabled={openYear.isPending}
+        onClick={() => openYear.mutate()}
+      >
+        {t('bank.openFiscalYear', { year: target.label })}
+      </button>
+      <ErrorText error={openYear.error} />
+    </div>
+  );
+}
+
 function LineActions({ bank, line }: { bank: BankAccountSummary; line: BankLine }) {
   const { t } = useTranslation();
   const { base } = useBankBase();
@@ -490,6 +564,13 @@ function LineActions({ bank, line }: { bank: BankAccountSummary; line: BankLine 
         </button>
       </form>
       <ErrorText error={post.error} />
+      <OpenPeriodAction
+        error={post.error}
+        fallbackDate={line.date}
+        onOpened={() => {
+          if (form.accountId) post.mutate();
+        }}
+      />
     </div>
   );
 }
@@ -501,6 +582,8 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
   const [status, setStatus] = useState<'' | 'matched' | 'unmatched'>('unmatched');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkForm, setBulkForm] = useState({ accountId: '', branchId: '', description: '' });
   const lines = useQuery({
     queryKey: ['bank', companyId, 'lines', bank.id, status, page],
     queryFn: () =>
@@ -523,6 +606,42 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
       request<BankLine>(`${base}/accounts/${bank.id}/lines/${id}/unmatch`, { method: 'POST' }),
     onSuccess: () => invalidate(),
   });
+
+  const selectable = (lines.data?.items ?? []).filter(
+    (line) => !line.locked && line.status === 'unmatched',
+  );
+  const selectableIds = new Set(selectable.map((line) => line.id));
+  const activeSelected = selected.filter((id) => selectableIds.has(id));
+  const allSelected = selectable.length > 0 && activeSelected.length === selectable.length;
+  const firstSelectedDate =
+    selectable.find((line) => activeSelected.includes(line.id))?.date ?? today();
+
+  const bulk = useMutation({
+    mutationFn: () =>
+      request<BulkBankJournalResult>(`${base}/accounts/${bank.id}/lines/bulk-journal`, {
+        method: 'POST',
+        body: {
+          lineIds: activeSelected,
+          accountId: bulkForm.accountId,
+          branchId: bulkForm.branchId || null,
+          ...(bulkForm.description ? { description: bulkForm.description } : {}),
+        },
+      }),
+    onSuccess: async () => {
+      setSelected([]);
+      setBulkForm({ ...bulkForm, description: '' });
+      await invalidate();
+    },
+  });
+
+  function toggleLine(id: string) {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  function toggleAll() {
+    setSelected(allSelected ? [] : selectable.map((line) => line.id));
+  }
+
   return (
     <>
       <div className="mb-3 flex flex-wrap items-end gap-3">
@@ -533,6 +652,7 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
             onChange={(e) => {
               setStatus(e.target.value as typeof status);
               setPage(1);
+              setSelected([]);
             }}
           >
             <option value="unmatched">{t('bank.statuses.unmatched')}</option>
@@ -555,7 +675,70 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
       {rules.data && (
         <p className="mb-2 text-sm text-green-800">{t('bank.rulesApplied', rules.data)}</p>
       )}
+      {bulk.data && (
+        <p className="mb-2 text-sm text-green-800">
+          {t('bank.bulkPosted', { posted: bulk.data.posted })}
+        </p>
+      )}
       <ErrorText error={auto.error ?? rules.error ?? unmatch.error} />
+      {activeSelected.length > 0 && (
+        <Card className="mb-3 border-slate-300 bg-slate-50 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold">
+              {t('bank.selectedCount', { count: activeSelected.length })}
+            </span>
+            <button type="button" className={secondaryButtonClass} onClick={() => setSelected([])}>
+              {t('bank.clearSelection')}
+            </button>
+          </div>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              bulk.mutate();
+            }}
+          >
+            <Field label={t('bank.otherAccount')}>
+              <AccountSelect
+                value={bulkForm.accountId}
+                exclude={bank.accountId}
+                onChange={(accountId) => setBulkForm({ ...bulkForm, accountId })}
+              />
+            </Field>
+            <Field label={t('bank.branch')}>
+              <BranchSelect
+                value={bulkForm.branchId}
+                onChange={(branchId) => setBulkForm({ ...bulkForm, branchId })}
+              />
+            </Field>
+            <Field label={t('bank.journalDescription')}>
+              <input
+                className={inputClass}
+                placeholder={t('bank.bulkDescriptionHint')}
+                value={bulkForm.description}
+                onChange={(e) => setBulkForm({ ...bulkForm, description: e.target.value })}
+              />
+            </Field>
+            <button
+              type="submit"
+              className={buttonClass}
+              disabled={!bulkForm.accountId || bulk.isPending}
+            >
+              {t('bank.bulkPostButton', { count: activeSelected.length })}
+            </button>
+          </form>
+          <div className="mt-2">
+            <ErrorText error={bulk.error} />
+            <OpenPeriodAction
+              error={bulk.error}
+              fallbackDate={firstSelectedDate}
+              onOpened={() => {
+                if (bulkForm.accountId && activeSelected.length > 0) bulk.mutate();
+              }}
+            />
+          </div>
+        </Card>
+      )}
       {lines.isPending && <Loading />}
       {lines.error && <ErrorText error={lines.error} />}
       {lines.data && (
@@ -563,6 +746,16 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
           <table className={tableClass}>
             <thead>
               <tr>
+                <th className={`${thClass} w-8`}>
+                  {selectable.length > 0 && (
+                    <input
+                      type="checkbox"
+                      aria-label={t('bank.selectAll')}
+                      checked={allSelected}
+                      onChange={toggleAll}
+                    />
+                  )}
+                </th>
                 <th className={thClass}>{t('bank.columns.date')}</th>
                 <th className={thClass}>{t('bank.columns.description')}</th>
                 <th className={thClass}>{t('bank.columns.reference')}</th>
@@ -574,13 +767,23 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
             <tbody>
               {lines.data.items.length === 0 && (
                 <tr>
-                  <td className={tdClass} colSpan={6}>
+                  <td className={tdClass} colSpan={7}>
                     {t('bank.noLines')}
                   </td>
                 </tr>
               )}
               {lines.data.items.map((line) => [
                 <tr key={line.id}>
+                  <td className={tdClass}>
+                    {!line.locked && line.status === 'unmatched' && (
+                      <input
+                        type="checkbox"
+                        aria-label={line.description || line.date}
+                        checked={activeSelected.includes(line.id)}
+                        onChange={() => toggleLine(line.id)}
+                      />
+                    )}
+                  </td>
                   <td className={tdClass}>{line.date}</td>
                   <td className={tdClass}>{line.description}</td>
                   <td className={tdClass}>{line.reference}</td>
@@ -626,7 +829,7 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
                 </tr>,
                 open === line.id && (
                   <tr key={`${line.id}-actions`}>
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       <LineActions bank={bank} line={line} />
                     </td>
                   </tr>
@@ -640,7 +843,10 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
                 type="button"
                 className={secondaryButtonClass}
                 disabled={page === 1}
-                onClick={() => setPage(page - 1)}
+                onClick={() => {
+                  setPage(page - 1);
+                  setSelected([]);
+                }}
               >
                 {t('bank.previous')}
               </button>
@@ -651,7 +857,10 @@ function LinesTab({ bank }: { bank: BankAccountSummary }) {
                 type="button"
                 className={secondaryButtonClass}
                 disabled={page * lines.data.pageSize >= lines.data.total}
-                onClick={() => setPage(page + 1)}
+                onClick={() => {
+                  setPage(page + 1);
+                  setSelected([]);
+                }}
               >
                 {t('bank.next')}
               </button>
@@ -948,11 +1157,25 @@ function ReconciliationTab({ bank }: { bank: BankAccountSummary }) {
 export function BankPage() {
   const { t } = useTranslation();
   const { companyId, base } = useBankBase();
+  const invalidate = useInvalidate();
+  const canManage = useCan('periods.manage');
   const [params, setParams] = useSearchParams();
   const [linking, setLinking] = useState(false);
   const banks = useQuery({
     queryKey: ['bank', companyId, 'accounts'],
     queryFn: () => request<BankAccountSummary[]>(`${base}/accounts`),
+  });
+  const deleteBank = useMutation({
+    mutationFn: (bankId: string) =>
+      request<void>(`${base}/accounts/${bankId}`, { method: 'DELETE' }),
+    onSuccess: async (_data, bankId) => {
+      if (params.get('bank') === bankId) {
+        const next = new URLSearchParams(params);
+        next.delete('bank');
+        setParams(next, { replace: true });
+      }
+      await invalidate();
+    },
   });
   const tab: Tab = tabs.find((value) => value === params.get('tab')) ?? 'lines';
   const set = (key: string, value: string) => {
@@ -967,11 +1190,17 @@ export function BankPage() {
   return (
     <>
       <PageHeader title={t('bank.title')}>
-        <button type="button" className={secondaryButtonClass} onClick={() => setLinking(!linking)}>
-          {t('bank.linkTitle')}
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => setLinking(!linking)}
+          >
+            {t('bank.linkTitle')}
+          </button>
+        )}
       </PageHeader>
-      {(linking || banks.data.length === 0) && (
+      {(linking || banks.data.length === 0) && canManage && (
         <LinkBankForm
           linked={banks.data.map((row) => row.accountId)}
           onDone={(id) => {
@@ -980,34 +1209,67 @@ export function BankPage() {
           }}
         />
       )}
+      {deleteBank.error && (
+        <div className="mb-3">
+          <ErrorText error={deleteBank.error} />
+        </div>
+      )}
       {bank && (
         <>
           <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {banks.data.map((row) => (
-              <button
+              <div
                 key={row.id}
-                type="button"
-                onClick={() => set('bank', row.id)}
                 className={`rounded-lg border p-3 text-start text-sm ${
                   row.id === bank.id ? 'border-slate-900 bg-white' : 'border-slate-200 bg-slate-50'
                 }`}
               >
-                <div className="font-semibold">{row.bankName}</div>
-                <div className="text-xs text-slate-500" dir="ltr">
-                  {row.accountCode} {row.accountNumber}
+                <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => set('bank', row.id)}
+                    className="flex-1 text-start"
+                  >
+                    <div className="font-semibold">{row.bankName}</div>
+                    <div className="text-xs text-slate-500" dir="ltr">
+                      {row.accountCode} {row.accountNumber}
+                    </div>
+                  </button>
+                  {canManage && (
+                    <button
+                      type="button"
+                      className="rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-red-50 hover:text-red-700"
+                      disabled={deleteBank.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(t('bank.confirmDeleteAccount', { name: row.bankName }))
+                        ) {
+                          deleteBank.mutate(row.id);
+                        }
+                      }}
+                    >
+                      {t('bank.delete')}
+                    </button>
+                  )}
                 </div>
-                <div className="mt-2 flex justify-between gap-2">
-                  <span>{t('bank.bookBalance')}</span>
-                  <Amount value={row.bookBalance} />
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span>{t('bank.statementBalance')}</span>
-                  <Amount value={row.statementBalance} />
-                </div>
-                <div className="mt-1 text-xs text-amber-700">
-                  {t('bank.unmatchedCount', { count: row.unmatchedCount })}
-                </div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => set('bank', row.id)}
+                  className="mt-2 block w-full text-start"
+                >
+                  <div className="flex justify-between gap-2">
+                    <span>{t('bank.bookBalance')}</span>
+                    <Amount value={row.bookBalance} />
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span>{t('bank.statementBalance')}</span>
+                    <Amount value={row.statementBalance} />
+                  </div>
+                  <div className="mt-1 text-xs text-amber-700">
+                    {t('bank.unmatchedCount', { count: row.unmatchedCount })}
+                  </div>
+                </button>
+              </div>
             ))}
           </div>
           <div className="mb-4 flex flex-wrap gap-1 rounded-lg bg-slate-200 p-1 print:hidden">

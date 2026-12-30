@@ -303,3 +303,72 @@ describe('reports', () => {
     expect((res.body as Body).netProfit).toBe('0.000');
   });
 });
+
+describe('brands, branches and company setup', () => {
+  it('auto-opens the current financial year when creating a company', async () => {
+    const world = await createWorld(prisma, api);
+    const created = (
+      await api
+        .post('/api/v1/companies')
+        .set(world.auth)
+        .send({
+          name: { en: 'Fresh Co', ar: 'شركة جديدة' },
+          legalName: 'Fresh Co WLL',
+          crNumber: 'CR-FRESH-1',
+        })
+        .expect(201)
+    ).body as { id: string };
+
+    const years = (
+      await api.get(`/api/v1/companies/${created.id}/fiscal-years`).set(world.auth).expect(200)
+    ).body as { periods: { status: string }[] }[];
+    expect(years).toHaveLength(1);
+    expect(years[0]!.periods).toHaveLength(12);
+    expect(years[0]!.periods.every((p) => p.status === 'OPEN')).toBe(true);
+  });
+
+  it('deletes unused brands and branches, and blocks deleting ones in use', async () => {
+    const world = await createWorld(prisma, api);
+    await postedSale(world);
+
+    const usedBranch = await api
+      .delete(`/api/v1/companies/${world.company.id}/branches/${world.branch.id}`)
+      .set(world.auth);
+    expect(usedBranch.status).toBe(422);
+    expect(JSON.stringify(usedBranch.body)).toContain('BRANCH_IN_USE');
+
+    const brandWithBranches = await api
+      .delete(`/api/v1/companies/${world.company.id}/brands/${world.brand.id}`)
+      .set(world.auth);
+    expect(brandWithBranches.status).toBe(422);
+    expect(JSON.stringify(brandWithBranches.body)).toContain('BRAND_HAS_BRANCHES');
+
+    const spareBrand = (
+      await api
+        .post(`/api/v1/companies/${world.company.id}/brands`)
+        .set(world.auth)
+        .send({ name: { en: 'Temp Brand', ar: 'علامة مؤقتة' } })
+        .expect(201)
+    ).body as { id: string };
+    const spareBranch = (
+      await api
+        .post(`/api/v1/companies/${world.company.id}/branches`)
+        .set(world.auth)
+        .send({
+          brandId: spareBrand.id,
+          code: 'TMP',
+          name: { en: 'Temp Branch', ar: 'فرع مؤقت' },
+        })
+        .expect(201)
+    ).body as { id: string };
+
+    await api
+      .delete(`/api/v1/companies/${world.company.id}/branches/${spareBranch.id}`)
+      .set(world.auth)
+      .expect(204);
+    await api
+      .delete(`/api/v1/companies/${world.company.id}/brands/${spareBrand.id}`)
+      .set(world.auth)
+      .expect(204);
+  });
+});

@@ -12,6 +12,8 @@ import {
   type BankRule,
   type BankRuleInput,
   type BookItem,
+  type BulkBankJournalResult,
+  type BulkBankLineJournalInput,
   fromFils,
   type ImportStatementInput,
   type Page,
@@ -532,6 +534,37 @@ export function createBankService(deps: { prisma: PrismaClient; now?: () => Date
       return (await this.listAccounts(actor, companyId)).find((row) => row.id === id)!;
     },
 
+    async deleteAccount(actor: Actor, companyId: string, id: string): Promise<void> {
+      await findCompany(prisma, actor.tenantId, companyId);
+      const bank = await loadBank(prisma, companyId, id);
+      const [reconciliations, matchedLines] = await Promise.all([
+        prisma.bankReconciliation.count({ where: { bankAccountId: id } }),
+        prisma.bankStatementLine.count({
+          where: { bankAccountId: id, journalLineId: { not: null } },
+        }),
+      ]);
+      if (bank.reconciledUntil || reconciliations > 0) {
+        throw errors.rule(
+          'BANK_RECONCILED',
+          'A bank account with locked reconciliations cannot be deleted',
+        );
+      }
+      if (matchedLines > 0) {
+        throw errors.rule(
+          'BANK_HAS_MATCHED_LINES',
+          'Unmatch all statement lines before deleting this bank account',
+          { matchedLines },
+        );
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.bankStatementLine.deleteMany({ where: { bankAccountId: id } });
+        await tx.bankStatement.deleteMany({ where: { bankAccountId: id } });
+        await tx.bankRule.deleteMany({ where: { bankAccountId: id } });
+        await tx.bankAccount.delete({ where: { id } });
+        await audit(tx, actor, 'bank_account.delete', id, { bankName: bank.bankName });
+      });
+    },
+
     async importStatement(
       actor: Actor,
       companyId: string,
@@ -754,6 +787,43 @@ export function createBankService(deps: { prisma: PrismaClient; now?: () => Date
         await journalForLine(tx, actor, bank, await loadLine(tx, bank, lineId), input, null);
       });
       return toBankLine(await loadLine(prisma, bank, lineId), bank);
+    },
+
+    async bulkCreateJournals(
+      actor: Actor,
+      companyId: string,
+      id: string,
+      input: BulkBankLineJournalInput,
+    ): Promise<BulkBankJournalResult> {
+      await findCompany(prisma, actor.tenantId, companyId);
+      const bank = await loadBank(prisma, companyId, id);
+      const uniqueIds = [...new Set(input.lineIds)];
+      const posted = await prisma.$transaction(async (tx) => {
+        const lines = await tx.bankStatementLine.findMany({
+          where: { id: { in: uniqueIds }, bankAccountId: bank.id },
+          include: lineInclude,
+          orderBy: lineOrder,
+        });
+        if (lines.length !== uniqueIds.length) {
+          throw errors.notFound('Statement line');
+        }
+        for (const line of lines) {
+          await journalForLine(
+            tx,
+            actor,
+            bank,
+            line,
+            {
+              accountId: input.accountId,
+              branchId: input.branchId,
+              description: input.description,
+            },
+            null,
+          );
+        }
+        return lines.length;
+      });
+      return { posted };
     },
 
     async autoMatch(actor: Actor, companyId: string, id: string) {

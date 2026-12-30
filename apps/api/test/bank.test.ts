@@ -243,4 +243,71 @@ describe('bank reconciliation', () => {
     expect((await api.get(`${root}/accounts`).set(other.auth)).status).toBe(404);
     expect((await api.get(`${base}/lines`).set(other.auth)).status).toBe(404);
   });
+
+  it('posts and matches multiple statement lines in bulk', async () => {
+    const { world, base } = await setup();
+    const rows = [
+      header,
+      ['01/01/2026', 'INTERNAL OPS 1', '', '', '100.000', '100.000'],
+      ['02/01/2026', 'INTERNAL OPS 2', '', '', '250.500', '350.500'],
+      ['03/01/2026', 'BANK FEE', '', '5.000', '', '345.500'],
+    ];
+    await api
+      .post(`${base}/statements`)
+      .set(world.auth)
+      .send({ fileName: 'bulk.csv', rows, mapping })
+      .expect(201);
+
+    const unmatched = (
+      await api.get(`${base}/lines`).set(world.auth).query({ status: 'unmatched' })
+    ).body as Page<BankLine>;
+    expect(unmatched.items).toHaveLength(3);
+
+    const res = await api
+      .post(`${base}/lines/bulk-journal`)
+      .set(world.auth)
+      .send({
+        lineIds: [unmatched.items[0]!.id, unmatched.items[1]!.id],
+        accountId: world.account('4110'),
+        branchId: world.branch.id,
+      });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ posted: 2 });
+
+    const remaining = (
+      await api.get(`${base}/lines`).set(world.auth).query({ status: 'unmatched' })
+    ).body as Page<BankLine>;
+    expect(remaining.items).toHaveLength(1);
+    expect(remaining.items[0]!.description).toBe('BANK FEE');
+  });
+
+  it('deletes a bank account only when it has no matched lines or reconciliations', async () => {
+    const { world, root, base } = await setup();
+    await api
+      .post(`${base}/statements`)
+      .set(world.auth)
+      .send({
+        fileName: 'del.csv',
+        rows: [header, ['01/01/2026', 'DEPOSIT', '', '', '50.000', '50.000']],
+        mapping,
+      })
+      .expect(201);
+
+    const line = ((await api.get(`${base}/lines`).set(world.auth)).body as Page<BankLine>)
+      .items[0]!;
+    await api
+      .post(`${base}/lines/${line.id}/journal`)
+      .set(world.auth)
+      .send({ accountId: world.account('4110') })
+      .expect(201);
+
+    const blocked = await api.delete(base).set(world.auth);
+    expect(blocked.status).toBe(422);
+    expect(JSON.stringify(blocked.body)).toContain('BANK_HAS_MATCHED_LINES');
+
+    await api.post(`${base}/lines/${line.id}/unmatch`).set(world.auth).expect(200);
+    await api.delete(base).set(world.auth).expect(204);
+    const list = (await api.get(`${root}/accounts`).set(world.auth)).body as BankAccountSummary[];
+    expect(list).toHaveLength(0);
+  });
 });

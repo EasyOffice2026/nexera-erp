@@ -83,6 +83,7 @@ async function periodFor(tx: Tx, companyId: string, date: Date) {
     throw errors.rule(
       'NO_PERIOD',
       'No financial period covers this date. Open the financial year first',
+      { date: formatDate(date) },
     );
   }
   return period;
