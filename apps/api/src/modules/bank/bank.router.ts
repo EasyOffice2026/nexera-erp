@@ -2,6 +2,7 @@ import {
   bankAccountInputSchema,
   bankLineJournalSchema,
   bankRuleInputSchema,
+  bulkBankLineJournalSchema,
   importStatementSchema,
   listBankLinesQuerySchema,
   lockReconciliationSchema,
@@ -38,6 +39,10 @@ export function createBankRouter(service: BankService): Router {
     res.json(
       await service.updateAccount(actorOf(req), company(req.params), id(req.params.bankId), input),
     );
+  });
+  router.delete('/accounts/:bankId', manage, async (req, res) => {
+    await service.deleteAccount(actorOf(req), company(req.params), id(req.params.bankId));
+    res.status(204).end();
   });
   router.post('/accounts/:bankId/statements', work, async (req, res) => {
     const input = parseWith(importStatementSchema, req.body);
@@ -89,6 +94,19 @@ export function createBankRouter(service: BankService): Router {
         id(req.params.lineId),
       ),
     );
+  });
+  router.post('/accounts/:bankId/lines/bulk-journal', work, async (req, res) => {
+    const input = parseWith(bulkBankLineJournalSchema, req.body);
+    res
+      .status(201)
+      .json(
+        await service.bulkCreateJournals(
+          actorOf(req),
+          company(req.params),
+          id(req.params.bankId),
+          input,
+        ),
+      );
   });
   router.post('/accounts/:bankId/lines/:lineId/journal', work, async (req, res) => {
     const input = parseWith(bankLineJournalSchema, req.body);

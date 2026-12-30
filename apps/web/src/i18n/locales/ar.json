@@ -107,7 +107,9 @@
     "brand": "العلامة التجارية",
     "empty": "لا توجد شركات بعد. أنشئ أول شركة.",
     "select": "اختر شركة لعرض علاماتها التجارية وفروعها.",
-    "open": "فتح الدفاتر"
+    "open": "فتح الدفاتر",
+    "confirmDeleteBrand": "حذف هذه العلامة التجارية؟",
+    "confirmDeleteBranch": "حذف هذا الفرع؟"
   },
   "accounts": {
     "title": "دليل الحسابات",
@@ -291,7 +293,10 @@
     "MATCH_AMOUNT_DIFFERS": "المبلغان غير متساويين.",
     "NO_STATEMENT_LINES": "لم يُعثر على حركات بهذه الأعمدة. تحقق من صف العناوين والأعمدة.",
     "RECONCILIATION_NOT_BALANCED": "طابق كل حركات الكشف أولاً.",
-    "PAYLOAD_TOO_LARGE": "الملف كبير جداً. استورد فترة أقصر."
+    "PAYLOAD_TOO_LARGE": "الملف كبير جداً. استورد فترة أقصر.",
+    "BRAND_HAS_BRANCHES": "احذف فروع هذه العلامة التجارية أولاً.",
+    "BRANCH_IN_USE": "هذا الفرع مستخدم في قيود محاسبية ولا يمكن حذفه.",
+    "BANK_HAS_MATCHED_LINES": "ألغِ مطابقة كل حركات الكشف قبل حذف هذا الحساب البنكي."
   },
   "xbrl": {
     "title": "ملف XBRL",
@@ -416,7 +421,15 @@
     "bankOnlyTitle": "في البنك وليس في الدفاتر بعد",
     "bookOnlyTitle": "في الدفاتر وليس في البنك بعد (مثل الشيكات غير المصروفة)",
     "unmatchedCount_one": "حركة واحدة غير مطابقة",
-    "unmatchedCount_other": "{{count}} حركة غير مطابقة"
+    "unmatchedCount_other": "{{count}} حركة غير مطابقة",
+    "confirmDeleteAccount": "حذف الحساب البنكي \"{{name}}\"؟ سيتم حذف أي حركات كشف غير مطابقة معه.",
+    "openFiscalYear": "فتح السنة المالية {{year}}",
+    "selectAll": "تحديد كل الحركات غير المطابقة",
+    "selectedCount": "تم تحديد {{count}} حركة",
+    "clearSelection": "إلغاء التحديد",
+    "bulkDescriptionHint": "اتركه فارغاً للاحتفاظ ببيان كل حركة",
+    "bulkPostButton": "ترحيل ومطابقة ({{count}})",
+    "bulkPosted": "تم ترحيل ومطابقة {{posted}} حركة."
   },
   "users": {
     "title": "المستخدمون",

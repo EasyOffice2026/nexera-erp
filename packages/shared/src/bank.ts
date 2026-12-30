@@ -349,6 +349,18 @@ export const bankLineJournalSchema = z.object({
 });
 export type BankLineJournalInput = z.infer<typeof bankLineJournalSchema>;
 
+export const bulkBankLineJournalSchema = z.object({
+  lineIds: z.array(z.string().uuid()).min(1).max(200),
+  accountId: z.string().uuid(),
+  branchId: z.string().uuid().nullable().default(null),
+  description: z.string().trim().max(500).optional(),
+});
+export type BulkBankLineJournalInput = z.infer<typeof bulkBankLineJournalSchema>;
+
+export interface BulkBankJournalResult {
+  posted: number;
+}
+
 export const bankDirections = ['ANY', 'IN', 'OUT'] as const;
 export type BankDirection = (typeof bankDirections)[number];
 

@@ -153,6 +153,13 @@ function BrandsAndBranches({ company }: { company: Company }) {
       await queryClient.invalidateQueries({ queryKey: ['brands', company.id] });
     },
   });
+  const removeBrand = useMutation({
+    mutationFn: (brandId: string) =>
+      request<void>(`/companies/${company.id}/brands/${brandId}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['brands', company.id] });
+    },
+  });
   const addBranch = useMutation({
     mutationFn: () =>
       request<Branch>(`/companies/${company.id}/branches`, {
@@ -165,6 +172,13 @@ function BrandsAndBranches({ company }: { company: Company }) {
       }),
     onSuccess: async () => {
       setBranch({ brandId: branch.brandId, code: '', en: '', ar: '' });
+      await queryClient.invalidateQueries({ queryKey: ['branches', company.id] });
+    },
+  });
+  const removeBranch = useMutation({
+    mutationFn: (branchId: string) =>
+      request<void>(`/companies/${company.id}/branches/${branchId}`, { method: 'DELETE' }),
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['branches', company.id] });
     },
   });
@@ -181,9 +195,25 @@ function BrandsAndBranches({ company }: { company: Company }) {
         {brands.isPending ? (
           <Loading />
         ) : (
-          <ul className="mb-3 space-y-1 text-sm">
+          <ul className="mb-3 space-y-1.5 text-sm">
             {brands.data?.map((row) => (
-              <li key={row.id}>{name(row.name)}</li>
+              <li key={row.id} className="flex items-center justify-between gap-2">
+                <span>{name(row.name)}</span>
+                {canManage && (
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    disabled={removeBrand.isPending}
+                    onClick={() => {
+                      if (window.confirm(t('companies.confirmDeleteBrand'))) {
+                        removeBrand.mutate(row.id);
+                      }
+                    }}
+                  >
+                    {t('common.delete')}
+                  </button>
+                )}
+              </li>
             ))}
           </ul>
         )}
@@ -215,7 +245,7 @@ function BrandsAndBranches({ company }: { company: Company }) {
               {t('companies.newBrand')}
             </button>
             <div className="sm:col-span-3">
-              <ErrorText error={addBrand.error} />
+              <ErrorText error={addBrand.error ?? removeBrand.error} />
             </div>
           </form>
         )}
@@ -231,6 +261,7 @@ function BrandsAndBranches({ company }: { company: Company }) {
                 <th className={thClass}>{t('common.code')}</th>
                 <th className={thClass}>{t('common.name')}</th>
                 <th className={thClass}>{t('companies.brand')}</th>
+                {canManage && <th className={thClass} />}
               </tr>
             </thead>
             <tbody>
@@ -241,6 +272,22 @@ function BrandsAndBranches({ company }: { company: Company }) {
                   </td>
                   <td className={tdClass}>{name(row.name)}</td>
                   <td className={tdClass}>{brandName(row.brandId)}</td>
+                  {canManage && (
+                    <td className={`${tdClass} text-end`}>
+                      <button
+                        type="button"
+                        className={secondaryButtonClass}
+                        disabled={removeBranch.isPending}
+                        onClick={() => {
+                          if (window.confirm(t('companies.confirmDeleteBranch'))) {
+                            removeBranch.mutate(row.id);
+                          }
+                        }}
+                      >
+                        {t('common.delete')}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -294,10 +341,11 @@ function BrandsAndBranches({ company }: { company: Company }) {
               {t('companies.newBranch')}
             </button>
             <div className="sm:col-span-2">
-              <ErrorText error={addBranch.error} />
+              <ErrorText error={addBranch.error ?? removeBranch.error} />
             </div>
           </form>
         )}
+        {canManage && (brands.data?.length ?? 0) === 0 && <ErrorText error={removeBranch.error} />}
       </Card>
     </div>
   );

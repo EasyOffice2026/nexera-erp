@@ -113,12 +113,16 @@ export async function createWorld(prisma: PrismaClient, api: TestAgent, slug = '
       .set(auth)
       .send({ brandId: brand.id, code: 'B1', name: { en: 'Branch 1', ar: 'فرع 1' } })
   ).body as { id: string };
-  const year = (
-    await api
-      .post(`/api/v1/companies/${company.id}/fiscal-years`)
-      .set(auth)
-      .send({ startDate: '2026-01-01' })
-  ).body as { id: string; periods: { id: string; number: number }[] };
+  const existingYears = (await api.get(`/api/v1/companies/${company.id}/fiscal-years`).set(auth))
+    .body as { id: string; startDate: string; periods: { id: string; number: number }[] }[];
+  const year =
+    existingYears.find((item) => item.startDate === '2026-01-01') ??
+    ((
+      await api
+        .post(`/api/v1/companies/${company.id}/fiscal-years`)
+        .set(auth)
+        .send({ startDate: '2026-01-01' })
+    ).body as { id: string; periods: { id: string; number: number }[] });
 
   const accounts = await prisma.account.findMany({ where: { companyId: company.id } });
   const account = (code: string) => {
