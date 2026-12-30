@@ -302,11 +302,15 @@ export function createCompaniesService(deps: { prisma: PrismaClient }) {
         if (locked.count === 0) throw errors.notFound('Branch');
         const branch = await tx.branch.findFirst({ where: { id: branchId, companyId } });
         if (!branch) throw errors.notFound('Branch');
-        const used = await tx.journalLine.count({ where: { branchId } });
+        const [journalLines, txLines] = await Promise.all([
+          tx.journalLine.count({ where: { branchId } }),
+          tx.transactionLine.count({ where: { branchId } }),
+        ]);
+        const used = journalLines + txLines;
         if (used > 0) {
           throw errors.rule(
             'BRANCH_IN_USE',
-            'This branch is used in journal entries and cannot be deleted',
+            'This branch is used in journal entries or transactions and cannot be deleted',
             { lines: used },
           );
         }
