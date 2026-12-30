@@ -383,7 +383,19 @@ function TransactionForm({
     if (!doc) return;
     if (doc.contactId) setContactId(doc.contactId);
     setReference(doc.number);
-    setLines([emptyLine(doc.counterAccountId, doc.balanceDue, `${doc.number}`)]);
+    const isPayment = type === 'CUSTOMER_PAYMENT' || type === 'SUPPLIER_PAYMENT';
+    if (isPayment) {
+      setLines([emptyLine(doc.counterAccountId, doc.balanceDue, `${doc.number}`)]);
+    } else {
+      setCounterAccountId(doc.counterAccountId);
+      const firstLine = doc.lines[0];
+      setLines([
+        {
+          ...emptyLine(firstLine?.accountId ?? '', doc.balanceDue, `${doc.number}`),
+          branchId: firstLine?.branchId ?? '',
+        },
+      ]);
+    }
   }
 
   const counterLabelKey =
