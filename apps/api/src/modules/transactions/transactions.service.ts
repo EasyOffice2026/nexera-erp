@@ -805,23 +805,37 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
       const debitDoc: TransactionType =
         perspective === 'CUSTOMER' ? 'SALES_INVOICE' : 'SUPPLIER_BILL';
 
-      const docs = await prisma.transaction.findMany({
+      const rawDocs = await prisma.transaction.findMany({
         where: {
           companyId,
-          contactId,
+          OR: [{ contactId }, { appliedTo: { contactId } }],
           type: { in: types },
-          status: { in: ['POSTED', 'PAID'] },
+          status: { in: ['POSTED', 'PAID', 'VOID'] },
           date: { lte: toDate },
         },
+        include: {
+          journalEntry: { select: { reversedBy: { select: { date: true } } } },
+        },
         orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+      });
+
+      // Keep documents active as of toDate (including docs only voided after toDate).
+      const docs = rawDocs.filter((doc) => {
+        if (doc.status !== 'VOID') return true;
+        const revDate = doc.journalEntry?.reversedBy?.date;
+        return revDate ? revDate > toDate : false;
       });
 
       let openingFils = 0n;
       const rows: ContactStatement['rows'] = [];
       let runningFils = 0n;
+      const appliedAsOfTo = new Map<string, bigint>();
 
       for (const doc of docs) {
         const amt = decimalToFils(doc.totalAmount);
+        if (doc.type !== debitDoc && doc.appliedToId) {
+          appliedAsOfTo.set(doc.appliedToId, (appliedAsOfTo.get(doc.appliedToId) ?? 0n) + amt);
+        }
         const signed = doc.type === debitDoc ? amt : -amt;
         if (doc.date < fromDate) {
           openingFils += signed;
@@ -835,7 +849,7 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
             type: doc.type,
             number: doc.number,
             reference: doc.reference,
-            status: doc.status,
+            status: doc.status === 'VOID' ? 'POSTED' : doc.status,
             amount: fromFils(amt),
             signedAmount: fromFils(signed),
             runningBalance: fromFils(runningFils),
@@ -844,7 +858,7 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
       }
       const closingFils = rows.length === 0 ? openingFils : runningFils;
 
-      // Aging buckets across open (POSTED) invoices/bills as of toDate.
+      // Historical aging buckets across invoices/bills open as of toDate.
       let current = 0n;
       let days1to30 = 0n;
       let days31to60 = 0n;
@@ -852,8 +866,8 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
       let over90 = 0n;
       const msPerDay = 86_400_000;
       for (const doc of docs) {
-        if (doc.type !== debitDoc || doc.status !== 'POSTED') continue;
-        const openFils = decimalToFils(doc.totalAmount) - decimalToFils(doc.paidAmount);
+        if (doc.type !== debitDoc) continue;
+        const openFils = decimalToFils(doc.totalAmount) - (appliedAsOfTo.get(doc.id) ?? 0n);
         if (openFils <= 0n) continue;
         const refDate = doc.dueDate ?? doc.date;
         const overdueDays = Math.floor((toDate.getTime() - refDate.getTime()) / msPerDay);
