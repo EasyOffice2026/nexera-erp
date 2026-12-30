@@ -978,6 +978,7 @@ export function TransactionsPage() {
       ? (newParam as TransactionType)
       : null;
   const activeCreatingType = urlCreatingType ?? creatingType;
+  const activeApplyTarget = urlCreatingType ? null : applyTarget;
 
   function openCreateForm(nextType: TransactionType, target: Transaction | null = null) {
     setApplyTarget(target);
@@ -1088,9 +1089,12 @@ export function TransactionsPage() {
               if (tab === 'contacts') setTab('all');
             }}
             onAddContact={(kind) => {
-              setCreatingType(null);
+              closeCreateForm();
               setNewContactKind(kind);
-              setTab('contacts');
+              const params = new URLSearchParams(searchParams);
+              params.delete('new');
+              params.set('tab', 'contacts');
+              setSearchParams(params, { replace: true });
             }}
           />
         )}
@@ -1113,9 +1117,9 @@ export function TransactionsPage() {
 
       {activeCreatingType && (
         <TransactionForm
-          key={`${activeCreatingType}-${applyTarget?.id ?? 'new'}`}
+          key={`${activeCreatingType}-${activeApplyTarget?.id ?? 'new'}`}
           type={activeCreatingType}
-          applyTarget={applyTarget}
+          applyTarget={activeApplyTarget}
           accounts={postableAccounts}
           contacts={contactsQuery.data ?? []}
           taxRates={taxRatesQuery.data ?? []}
@@ -1289,10 +1293,7 @@ export function TransactionsPage() {
                             <button
                               type="button"
                               className={secondaryButtonClass}
-                              onClick={() => {
-                                setApplyTarget(row);
-                                setCreatingType('CUSTOMER_PAYMENT');
-                              }}
+                              onClick={() => openCreateForm('CUSTOMER_PAYMENT', row)}
                             >
                               {t('transactions.receivePayment')}
                             </button>
@@ -1301,10 +1302,7 @@ export function TransactionsPage() {
                             <button
                               type="button"
                               className={secondaryButtonClass}
-                              onClick={() => {
-                                setApplyTarget(row);
-                                setCreatingType('SUPPLIER_PAYMENT');
-                              }}
+                              onClick={() => openCreateForm('SUPPLIER_PAYMENT', row)}
                             >
                               {t('transactions.payBill')}
                             </button>
