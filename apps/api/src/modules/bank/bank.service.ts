@@ -536,28 +536,38 @@ export function createBankService(deps: { prisma: PrismaClient; now?: () => Date
 
     async deleteAccount(actor: Actor, companyId: string, id: string): Promise<void> {
       await findCompany(prisma, actor.tenantId, companyId);
-      const bank = await loadBank(prisma, companyId, id);
-      const [reconciliations, matchedLines] = await Promise.all([
-        prisma.bankReconciliation.count({ where: { bankAccountId: id } }),
-        prisma.bankStatementLine.count({
-          where: { bankAccountId: id, journalLineId: { not: null } },
-        }),
-      ]);
-      if (bank.reconciledUntil || reconciliations > 0) {
-        throw errors.rule(
-          'BANK_RECONCILED',
-          'A bank account with locked reconciliations cannot be deleted',
-        );
-      }
-      if (matchedLines > 0) {
-        throw errors.rule(
-          'BANK_HAS_MATCHED_LINES',
-          'Unmatch all statement lines before deleting this bank account',
-          { matchedLines },
-        );
-      }
       await prisma.$transaction(async (tx) => {
-        await tx.bankStatementLine.deleteMany({ where: { bankAccountId: id } });
+        const bank = await loadBank(tx, companyId, id);
+        const [reconciliations, matchedLines] = await Promise.all([
+          tx.bankReconciliation.count({ where: { bankAccountId: id } }),
+          tx.bankStatementLine.count({
+            where: { bankAccountId: id, journalLineId: { not: null } },
+          }),
+        ]);
+        if (bank.reconciledUntil || reconciliations > 0) {
+          throw errors.rule(
+            'BANK_RECONCILED',
+            'A bank account with locked reconciliations cannot be deleted',
+          );
+        }
+        if (matchedLines > 0) {
+          throw errors.rule(
+            'BANK_HAS_MATCHED_LINES',
+            'Unmatch all statement lines before deleting this bank account',
+            { matchedLines },
+          );
+        }
+        await tx.bankStatementLine.deleteMany({
+          where: { bankAccountId: id, journalLineId: null },
+        });
+        const remainingLines = await tx.bankStatementLine.count({ where: { bankAccountId: id } });
+        if (remainingLines > 0) {
+          throw errors.rule(
+            'BANK_HAS_MATCHED_LINES',
+            'Unmatch all statement lines before deleting this bank account',
+            { matchedLines: remainingLines },
+          );
+        }
         await tx.bankStatement.deleteMany({ where: { bankAccountId: id } });
         await tx.bankRule.deleteMany({ where: { bankAccountId: id } });
         await tx.bankAccount.delete({ where: { id } });
