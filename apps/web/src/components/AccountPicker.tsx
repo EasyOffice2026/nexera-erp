@@ -107,9 +107,9 @@ export function AccountPicker({
               setHighlighted((prev) =>
                 filtered.length ? (prev - 1 + filtered.length) % filtered.length : 0,
               );
-            } else if (event.key === 'Enter' && open && activeIndex >= 0) {
+            } else if (event.key === 'Enter' && open) {
               event.preventDefault();
-              pick(filtered[activeIndex]!.id);
+              if (activeIndex >= 0) pick(filtered[activeIndex]!.id);
             } else if (event.key === 'Escape') {
               setOpen(false);
               setQuery('');
