@@ -33,7 +33,9 @@ import { useCan } from '../auth/auth-context';
 import { request } from '../../lib/api';
 
 function downloadCsv(filename: string, headers: string[], rows: string[][]): void {
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const safeCell = (v: string) =>
+    /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? `'${v}` : v;
+  const esc = (v: string) => `"${safeCell(v).replace(/"/g, '""')}"`;
   const csv = [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
