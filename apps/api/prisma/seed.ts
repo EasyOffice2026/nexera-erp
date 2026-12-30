@@ -113,7 +113,13 @@ try {
         }),
       );
     }
-    await periods.createFiscalYear(actor, company.id, { startDate: '2026-01-01' });
+    const has2026 = await prisma.fiscalYear.findFirst({
+      where: { companyId: company.id, startDate: new Date('2026-01-01') },
+      select: { id: true },
+    });
+    if (!has2026) {
+      await periods.createFiscalYear(actor, company.id, { startDate: '2026-01-01' });
+    }
 
     const accounts = await prisma.account.findMany({ where: { companyId: company.id } });
     const id = (code: string) => accounts.find((account) => account.code === code)!.id;
