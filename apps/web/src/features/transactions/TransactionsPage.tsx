@@ -406,22 +406,42 @@ function TransactionForm({
       } else {
         const targetFils = toFils(doc.balanceDue);
         const totalFils = toFils(doc.totalAmount);
-        let remaining = targetFils;
-        const creditLines = doc.lines.map((line, index) => {
+        const shares = doc.lines.map((line) => {
           const lineFils = toFils(line.amount);
-          const allocated =
-            index === doc.lines.length - 1
-              ? remaining
-              : totalFils > 0n
-                ? (lineFils * targetFils) / totalFils
-                : 0n;
-          remaining -= allocated;
+          if (targetFils >= totalFils || totalFils <= 0n) {
+            return { line, lineFils, allocated: lineFils, remainder: 0n };
+          }
+          const numer = lineFils * targetFils;
           return {
-            ...emptyLine(line.accountId, fromFils(allocated), line.description || doc.number),
-            branchId: line.branchId ?? '',
+            line,
+            lineFils,
+            allocated: numer / totalFils,
+            remainder: numer % totalFils,
           };
         });
-        setLines(creditLines);
+        let leftover = targetFils - shares.reduce((sum, s) => sum + s.allocated, 0n);
+        if (leftover > 0n) {
+          const ranked = shares
+            .map((s, idx) => ({ idx, remainder: s.remainder }))
+            .sort((a, b) => (b.remainder > a.remainder ? 1 : b.remainder < a.remainder ? -1 : 0));
+          for (const { idx } of ranked) {
+            if (leftover <= 0n) break;
+            const share = shares[idx]!;
+            if (share.allocated < share.lineFils) {
+              share.allocated += 1n;
+              leftover -= 1n;
+            }
+          }
+        }
+        const creditLines = shares
+          .filter((s) => s.allocated > 0n)
+          .map((s) => ({
+            ...emptyLine(s.line.accountId, fromFils(s.allocated), s.line.description || doc.number),
+            branchId: s.line.branchId ?? '',
+          }));
+        setLines(
+          creditLines.length > 0 ? creditLines : [emptyLine('', doc.balanceDue, `${doc.number}`)],
+        );
       }
     }
   }
