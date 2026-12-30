@@ -1204,26 +1204,38 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
             depth += 1;
           }
           if (depth % 2 === 0) {
-            const originalLines = buildJournalLines(
-              row.type,
-              row.counterAccountId,
-              totalFils,
-              row.lines.map((line) => ({
-                accountId: line.accountId,
-                branchId: line.branchId,
-                description: line.description,
-                amountFils: decimalToFils(line.amount),
-                taxAmountFils: decimalToFils(line.taxAmount),
-                taxAccountId: line.taxRate?.accountId ?? null,
-                taxName: line.taxRate?.name ?? null,
-              })),
-              `Void ${LABEL[row.type]} ${row.number}`,
-            );
-            const flippedLines = originalLines.map((line) => ({
-              ...line,
-              debit: line.credit,
-              credit: line.debit,
-            }));
+            const origEntry = await tx.journalEntry.findUnique({
+              where: { id: row.journalEntryId },
+              include: { lines: { orderBy: { lineNo: 'asc' } } },
+            });
+            const flippedLines =
+              origEntry && origEntry.lines.length > 0
+                ? origEntry.lines.map((line) => ({
+                    accountId: line.accountId,
+                    branchId: line.branchId,
+                    description: `Void ${LABEL[row.type]} ${row.number}`,
+                    debit: fromFils(decimalToFils(line.credit)),
+                    credit: fromFils(decimalToFils(line.debit)),
+                  }))
+                : buildJournalLines(
+                    row.type,
+                    row.counterAccountId,
+                    totalFils,
+                    row.lines.map((line) => ({
+                      accountId: line.accountId,
+                      branchId: line.branchId,
+                      description: line.description,
+                      amountFils: decimalToFils(line.amount),
+                      taxAmountFils: decimalToFils(line.taxAmount),
+                      taxAccountId: line.taxRate?.accountId ?? null,
+                      taxName: line.taxRate?.name ?? null,
+                    })),
+                    `Void ${LABEL[row.type]} ${row.number}`,
+                  ).map((line) => ({
+                    ...line,
+                    debit: line.credit,
+                    credit: line.debit,
+                  }));
             let reversalDate = formatDate(tipDate);
             if (voidDate) {
               if (parseDate(voidDate) < tipDate) {
