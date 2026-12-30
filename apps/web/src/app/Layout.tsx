@@ -206,10 +206,8 @@ export function Layout() {
       )}
 
       <aside
-        className={`fixed inset-y-0 start-0 z-40 flex w-60 shrink-0 flex-col bg-slate-900 text-slate-100 transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 print:hidden ${
-          mobileOpen
-            ? 'translate-x-0'
-            : '-translate-x-full rtl:translate-x-full md:rtl:translate-x-0'
+        className={`fixed inset-y-0 start-0 z-40 w-60 shrink-0 flex-col bg-slate-900 text-slate-100 md:sticky md:top-0 md:flex md:h-screen print:hidden ${
+          mobileOpen ? 'flex' : 'hidden'
         }`}
       >
         <div className="border-b border-slate-800 px-4 py-3.5">
