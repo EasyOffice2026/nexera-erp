@@ -1,11 +1,13 @@
-import type {
-  Account,
-  Contact,
-  ContactKind,
-  Page,
-  Transaction,
-  TransactionStatus,
-  TransactionType,
+import {
+  fromFils,
+  toFils,
+  type Account,
+  type Contact,
+  type ContactKind,
+  type Page,
+  type Transaction,
+  type TransactionStatus,
+  type TransactionType,
 } from '@nexera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
