@@ -697,7 +697,10 @@ export function createTransactionsService(deps: { prisma: PrismaClient; now?: ()
               });
               if (openPeriod) {
                 const chosen = openPeriod.startDate > minDate ? openPeriod.startDate : minDate;
-                reversalDate = formatDate(chosen);
+                const today = parseDate(formatDate(now()));
+                if (chosen <= today) {
+                  reversalDate = formatDate(chosen);
+                }
               }
             }
             await postJournalInTx(
