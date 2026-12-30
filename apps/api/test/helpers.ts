@@ -28,6 +28,10 @@ export const testHasher = createPasswordHasher(hashProfiles.fast);
 
 // Empties every table, children before parents.
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
+  await prisma.transactionLine.deleteMany();
+  await prisma.transaction.updateMany({ data: { appliedToId: null } });
+  await prisma.transaction.deleteMany();
+  await prisma.contact.deleteMany();
   await prisma.bankStatementLine.deleteMany();
   await prisma.bankStatement.deleteMany();
   await prisma.bankRule.deleteMany();

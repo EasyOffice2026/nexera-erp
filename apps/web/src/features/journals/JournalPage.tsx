@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAccounts, useBranches, useCompanyId, useName } from '../../app/company';
+import { AccountPicker } from '../../components/AccountPicker';
 import {
   Amount,
   buttonClass,
@@ -208,19 +209,14 @@ function JournalEditor({ journal }: { journal: Journal | undefined }) {
             {lines.map((line, index) => (
               <tr key={line.key}>
                 <td className={tdClass}>
-                  <select
-                    aria-label={`${t('journals.account')} ${index + 1}`}
+                  <AccountPicker
+                    accounts={postable}
+                    ariaLabel={`${t('journals.account')} ${index + 1}`}
                     className={cellInput}
                     value={line.accountId}
-                    onChange={(e) => update(line.key, { accountId: e.target.value })}
-                  >
-                    <option value="">{t('journals.chooseAccount')}</option>
-                    {postable.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.code} · {name(account.name)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(accountId) => update(line.key, { accountId })}
+                    placeholder={t('journals.chooseAccount')}
+                  />
                 </td>
                 <td className={tdClass}>
                   <select

@@ -166,7 +166,10 @@ export async function requireBankOpen(
   }
 }
 
-export type SystemJournalInput = Omit<JournalInput, 'source'> & { source: JournalSource };
+export type SystemJournalInput = Omit<JournalInput, 'source'> & {
+  source: JournalSource;
+  reversesId?: string | null;
+};
 
 // Creates and posts a balanced journal in one step, for journals the system makes (for example
 // from a bank statement line). Answers the ids of the entry and of its lines, in order.
@@ -207,6 +210,7 @@ export async function postJournalInTx(
       status: 'POSTED',
       totalDebit: filsToDecimal(totals.debit),
       totalCredit: filsToDecimal(totals.credit),
+      ...(input.reversesId ? { reversesId: input.reversesId } : {}),
       createdById: actor.userId,
       postedById: actor.userId,
       postedAt,

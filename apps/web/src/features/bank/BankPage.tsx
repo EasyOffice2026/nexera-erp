@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useAccounts, useBranches, useCompanies, useCompanyId, useName } from '../../app/company';
+import { AccountPicker } from '../../components/AccountPicker';
 import {
   Amount,
   buttonClass,
@@ -65,18 +66,16 @@ function AccountSelect({
   const { t } = useTranslation();
   const { companyId } = useBankBase();
   const accounts = useAccounts(companyId);
-  const name = useName();
+  const options = (accounts.data ?? []).filter(
+    (row) => row.isPostable && row.isActive && row.id !== exclude,
+  );
   return (
-    <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{t('bank.chooseAccount')}</option>
-      {(accounts.data ?? [])
-        .filter((row) => row.isPostable && row.isActive && row.id !== exclude)
-        .map((row) => (
-          <option key={row.id} value={row.id}>
-            {row.code} · {name(row.name)}
-          </option>
-        ))}
-    </select>
+    <AccountPicker
+      accounts={options}
+      value={value}
+      onChange={onChange}
+      placeholder={t('bank.chooseAccount')}
+    />
   );
 }
 
@@ -101,7 +100,6 @@ function LinkBankForm({ linked, onDone }: { linked: string[]; onDone: (id: strin
   const { t } = useTranslation();
   const { companyId, base } = useBankBase();
   const accounts = useAccounts(companyId);
-  const name = useName();
   const invalidate = useInvalidate();
   const [form, setForm] = useState({
     accountId: '',
@@ -131,19 +129,13 @@ function LinkBankForm({ linked, onDone }: { linked: string[]; onDone: (id: strin
         }}
       >
         <Field label={t('bank.glAccount')}>
-          <select
-            className={inputClass}
+          <AccountPicker
+            accounts={choices}
             required
             value={form.accountId}
-            onChange={(e) => setForm({ ...form, accountId: e.target.value })}
-          >
-            <option value="">{t('bank.chooseAccount')}</option>
-            {choices.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.code} · {name(row.name)}
-              </option>
-            ))}
-          </select>
+            onChange={(accountId) => setForm({ ...form, accountId })}
+            placeholder={t('bank.chooseAccount')}
+          />
         </Field>
         <Field label={t('bank.bankName')}>
           <input
