@@ -977,7 +977,17 @@ export function TransactionsPage() {
     ].includes(newParam)
       ? (newParam as TransactionType)
       : null;
-  const activeCreatingType = creatingType ?? urlCreatingType;
+  const activeCreatingType = urlCreatingType ?? creatingType;
+
+  function openCreateForm(nextType: TransactionType, target: Transaction | null = null) {
+    setApplyTarget(target);
+    setCreatingType(nextType);
+    if (searchParams.has('new')) {
+      const params = new URLSearchParams(searchParams);
+      params.delete('new');
+      setSearchParams(params, { replace: true });
+    }
+  }
 
   function closeCreateForm() {
     setCreatingType(null);
@@ -1074,8 +1084,7 @@ export function TransactionsPage() {
           <QuickCreateMenu
             companyId={companyId}
             onPickType={(nextType) => {
-              setApplyTarget(null);
-              setCreatingType(nextType);
+              openCreateForm(nextType);
               if (tab === 'contacts') setTab('all');
             }}
             onAddContact={(kind) => {
