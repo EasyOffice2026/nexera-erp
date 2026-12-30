@@ -59,7 +59,9 @@
     "company": "الشركة",
     "xbrl": "XBRL",
     "bank": "البنك",
-    "users": "المستخدمون"
+    "users": "المستخدمون",
+    "accounting": "المحاسبة",
+    "organization": "المؤسسة"
   },
   "dashboard": {
     "thisMonth": "هذا الشهر",
@@ -474,11 +476,15 @@
       "all": "كل المعاملات",
       "sales": "المبيعات",
       "bills": "الفواتير والمصروفات",
-      "contacts": "العملاء والموردون"
+      "contacts": "العملاء والموردون",
+      "recurring": "المعاملات المتكررة",
+      "tax": "ضريبة القيمة المضافة"
     },
     "types": {
+      "ESTIMATE": "عرض سعر",
       "SALES_INVOICE": "فاتورة مبيعات",
       "SALES_CREDIT_NOTE": "إشعار دائن مبيعات",
+      "PURCHASE_ORDER": "أمر شراء",
       "SUPPLIER_BILL": "فاتورة مورد",
       "SUPPLIER_CREDIT_NOTE": "إشعار دائن مورد",
       "EXPENSE": "مصروف",
@@ -489,7 +495,21 @@
       "DRAFT": "مسودة",
       "POSTED": "مفتوحة",
       "PAID": "مدفوعة",
+      "CONVERTED": "محوّلة",
       "VOID": "ملغاة"
+    },
+    "frequencies": {
+      "WEEKLY": "أسبوعي",
+      "MONTHLY": "شهري",
+      "QUARTERLY": "ربع سنوي",
+      "YEARLY": "سنوي"
+    },
+    "aging": {
+      "current": "حالي",
+      "days1to30": "1–30 يوماً",
+      "days31to60": "31–60 يوماً",
+      "days61to90": "61–90 يوماً",
+      "over90": "أكثر من 90 يوماً"
     },
     "kinds": {
       "CUSTOMER": "عميل",
@@ -527,6 +547,35 @@
     "emptyContacts": "لا يوجد عملاء أو موردون بعد.",
     "confirmDeleteContact": "حذف جهة التعامل هذه؟",
     "confirmDeleteDraft": "حذف هذه المسودة؟",
-    "confirmVoid": "إلغاء هذه المعاملة؟ سيتم ترحيل قيد عكسي تلقائياً."
+    "confirmVoid": "إلغاء هذه المعاملة؟ سيتم ترحيل قيد عكسي تلقائياً.",
+    "convertToInvoice": "تحويل إلى فاتورة",
+    "convertToBill": "تحويل إلى فاتورة مورد",
+    "taxRate": "الضريبة / VAT",
+    "noTax": "بدون ضريبة",
+    "subtotal": "المجموع الفرعي",
+    "tax": "الضريبة",
+    "newTaxRate": "إضافة نسبة ضريبة",
+    "taxRatePct": "النسبة (%)",
+    "taxAccount": "حساب الضريبة",
+    "emptyTaxRates": "لا توجد نسب ضريبة بعد. أضف نسبة ضريبة القيمة المضافة أعلاه.",
+    "confirmDeleteTaxRate": "حذف نسبة الضريبة هذه؟",
+    "recurringHint": "جدولة الفواتير أو المصروفات المتكررة وإنشاؤها عند الطلب أو دفعة واحدة.",
+    "runDueNow": "تشغيل المستحق الآن",
+    "newRecurring": "قالب متكرر جديد",
+    "frequency": "التكرار",
+    "nextRunDate": "تاريخ التشغيل القادم",
+    "endDate": "تاريخ الانتهاء (اختياري)",
+    "autoPost": "ترحيل المعاملات المُنشأة تلقائياً",
+    "emptyRecurring": "لا توجد قوالب متكررة بعد.",
+    "generateNow": "إنشاء الآن",
+    "confirmDeleteRecurring": "حذف هذا القالب المتكرر؟",
+    "recurringGeneratedOne": "تم إنشاء المعاملة {{number}}.",
+    "recurringGeneratedMany": "تم إنشاء {{count}} معاملة مستحقة.",
+    "statement": "كشف حساب",
+    "statementTitle": "كشف حساب — {{name}}",
+    "openingBalance": "الرصيد الافتتاحي",
+    "closingBalance": "الرصيد الختامي",
+    "exportCsv": "تصدير CSV",
+    "print": "طباعة / PDF"
   }
 }

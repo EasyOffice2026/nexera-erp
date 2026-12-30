@@ -59,7 +59,9 @@
     "company": "Company",
     "xbrl": "XBRL",
     "bank": "Bank",
-    "users": "Users"
+    "users": "Users",
+    "accounting": "Accounting",
+    "organization": "Organization"
   },
   "dashboard": {
     "thisMonth": "This month",
@@ -462,11 +464,15 @@
       "all": "All transactions",
       "sales": "Sales",
       "bills": "Bills & Expenses",
-      "contacts": "Customers & Suppliers"
+      "contacts": "Customers & Suppliers",
+      "recurring": "Recurring",
+      "tax": "Sales Tax / VAT"
     },
     "types": {
+      "ESTIMATE": "Estimate / Quote",
       "SALES_INVOICE": "Sales Invoice",
       "SALES_CREDIT_NOTE": "Sales Credit Note",
+      "PURCHASE_ORDER": "Purchase Order",
       "SUPPLIER_BILL": "Supplier Bill",
       "SUPPLIER_CREDIT_NOTE": "Supplier Credit Note",
       "EXPENSE": "Expense",
@@ -477,7 +483,21 @@
       "DRAFT": "Draft",
       "POSTED": "Open",
       "PAID": "Paid",
+      "CONVERTED": "Converted",
       "VOID": "Void"
+    },
+    "frequencies": {
+      "WEEKLY": "Weekly",
+      "MONTHLY": "Monthly",
+      "QUARTERLY": "Quarterly",
+      "YEARLY": "Yearly"
+    },
+    "aging": {
+      "current": "Current",
+      "days1to30": "1–30 days",
+      "days31to60": "31–60 days",
+      "days61to90": "61–90 days",
+      "over90": "90+ days"
     },
     "kinds": {
       "CUSTOMER": "Customer",
@@ -515,6 +535,35 @@
     "emptyContacts": "No customers or suppliers yet.",
     "confirmDeleteContact": "Delete this contact?",
     "confirmDeleteDraft": "Delete this draft transaction?",
-    "confirmVoid": "Void this transaction? A reversing journal entry will be posted."
+    "confirmVoid": "Void this transaction? A reversing journal entry will be posted.",
+    "convertToInvoice": "Convert to invoice",
+    "convertToBill": "Convert to bill",
+    "taxRate": "Tax / VAT",
+    "noTax": "No tax",
+    "subtotal": "Subtotal",
+    "tax": "Tax",
+    "newTaxRate": "Add tax / VAT rate",
+    "taxRatePct": "Rate (%)",
+    "taxAccount": "Tax account",
+    "emptyTaxRates": "No tax rates yet. Add a VAT or sales tax rate above.",
+    "confirmDeleteTaxRate": "Delete this tax rate?",
+    "recurringHint": "Schedule recurring invoices, bills, or expenses and generate them on demand or in bulk.",
+    "runDueNow": "Run all due now",
+    "newRecurring": "New recurring template",
+    "frequency": "Frequency",
+    "nextRunDate": "Next run date",
+    "endDate": "End date (optional)",
+    "autoPost": "Auto-post generated transactions",
+    "emptyRecurring": "No recurring templates yet.",
+    "generateNow": "Generate now",
+    "confirmDeleteRecurring": "Delete this recurring template?",
+    "recurringGeneratedOne": "Generated transaction {{number}}.",
+    "recurringGeneratedMany": "Generated {{count}} due transaction(s).",
+    "statement": "Statement",
+    "statementTitle": "Statement — {{name}}",
+    "openingBalance": "Opening balance",
+    "closingBalance": "Closing balance",
+    "exportCsv": "Export CSV",
+    "print": "Print / PDF"
   }
 }

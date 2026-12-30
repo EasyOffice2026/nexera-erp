@@ -1,4 +1,11 @@
-import type { Contact, Journal, Transaction } from '@nexera/shared';
+import type {
+  Contact,
+  ContactStatement,
+  Journal,
+  RecurringTemplate,
+  TaxRate,
+  Transaction,
+} from '@nexera/shared';
 import supertest from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, createTestPrisma, createWorld, resetDatabase } from './helpers';
@@ -223,5 +230,209 @@ describe('contacts and transactions (invoices, bills, credit notes, payments)', 
       .body as Transaction;
     expect(paidBill.status).toBe('PAID');
     expect(paidBill.balanceDue).toBe('0.000');
+  });
+
+  it('creates non-posting estimates and purchase orders and converts them to invoices and bills', async () => {
+    const world = await setupWorld();
+    const base = `/api/v1/companies/${world.company.id}/transactions`;
+
+    const customer = (
+      await world.api
+        .post(`${base}/contacts`)
+        .set(world.auth)
+        .send({ kind: 'CUSTOMER', name: 'Gulf Events' })
+    ).body as Contact;
+
+    const estRes = await world.api
+      .post(base)
+      .set(world.auth)
+      .send({
+        type: 'ESTIMATE',
+        date: '2026-07-01',
+        dueDate: '2026-07-15',
+        contactId: customer.id,
+        counterAccountId: world.account('1260'),
+        lines: [{ accountId: world.account('4110'), description: 'Banquet quote', amount: '400' }],
+      });
+    expect(estRes.status).toBe(201);
+    const est = estRes.body as Transaction;
+    expect(est.status).toBe('POSTED');
+    expect(est.number).toBe('EST-0001');
+    expect(est.journalEntryId).toBeNull();
+    expect(est.balanceDue).toBe('0.000');
+
+    // Convert estimate to a posted sales invoice.
+    const convertedRes = await world.api
+      .post(`${base}/${est.id}/convert`)
+      .set(world.auth)
+      .send({ date: '2026-07-05', post: true });
+    expect(convertedRes.status).toBe(201);
+    const invoice = convertedRes.body as Transaction;
+    expect(invoice.type).toBe('SALES_INVOICE');
+    expect(invoice.status).toBe('POSTED');
+    expect(invoice.convertedFromId).toBe(est.id);
+    expect(invoice.totalAmount).toBe('400.000');
+    expect(invoice.journalEntryId).toBeTruthy();
+
+    // Source estimate is now CONVERTED and cannot be converted twice.
+    const estAfter = (await world.api.get(`${base}/${est.id}`).set(world.auth)).body as Transaction;
+    expect(estAfter.status).toBe('CONVERTED');
+    const secondConvert = await world.api
+      .post(`${base}/${est.id}/convert`)
+      .set(world.auth)
+      .send({ date: '2026-07-06' });
+    expect(secondConvert.status).toBe(422);
+
+    // Purchase order -> supplier bill.
+    const poRes = await world.api
+      .post(base)
+      .set(world.auth)
+      .send({
+        type: 'PURCHASE_ORDER',
+        date: '2026-07-02',
+        counterAccountId: world.account('2110'),
+        lines: [{ accountId: world.account('5110'), description: 'Packaging', amount: '150' }],
+      });
+    expect(poRes.status).toBe(201);
+    const po = poRes.body as Transaction;
+    expect(po.journalEntryId).toBeNull();
+
+    const billRes = await world.api
+      .post(`${base}/${po.id}/convert`)
+      .set(world.auth)
+      .send({ date: '2026-07-10', post: true });
+    expect(billRes.status).toBe(201);
+    const bill = billRes.body as Transaction;
+    expect(bill.type).toBe('SUPPLIER_BILL');
+    expect(bill.status).toBe('POSTED');
+    expect(bill.convertedFromId).toBe(po.id);
+  });
+
+  it('applies sales tax / VAT rates on lines and posts balanced tax journal entries', async () => {
+    const world = await setupWorld();
+    const base = `/api/v1/companies/${world.company.id}/transactions`;
+
+    const taxRes = await world.api
+      .post(`${base}/tax-rates`)
+      .set(world.auth)
+      .send({ name: 'VAT 5%', rate: 5, accountId: world.account('2110') });
+    expect(taxRes.status).toBe(201);
+    const taxRate = taxRes.body as TaxRate;
+    expect(taxRate.rate).toBe('5');
+
+    const invRes = await world.api
+      .post(base)
+      .set(world.auth)
+      .send({
+        type: 'SALES_INVOICE',
+        date: '2026-08-01',
+        counterAccountId: world.account('1260'),
+        lines: [
+          {
+            accountId: world.account('4110'),
+            taxRateId: taxRate.id,
+            description: 'Taxable catering',
+            amount: '200',
+          },
+        ],
+      });
+    expect(invRes.status).toBe(201);
+    const inv = invRes.body as Transaction;
+    expect(inv.subtotalAmount).toBe('200.000');
+    expect(inv.taxAmount).toBe('10.000');
+    expect(inv.totalAmount).toBe('210.000');
+
+    const journal = (
+      await world.api
+        .get(`/api/v1/companies/${world.company.id}/journals/${inv.journalEntryId!}`)
+        .set(world.auth)
+    ).body as Journal;
+    expect(journal.lines).toHaveLength(3);
+    expect(journal.lines[0]!.debit).toBe('210.000');
+    expect(journal.lines[1]!.credit).toBe('200.000');
+    expect(journal.lines[2]!.credit).toBe('10.000');
+
+    // Deleting a tax rate in use is blocked.
+    const delBlocked = await world.api.delete(`${base}/tax-rates/${taxRate.id}`).set(world.auth);
+    expect(delBlocked.status).toBe(422);
+    expect(JSON.stringify(delBlocked.body)).toContain('TAX_RATE_IN_USE');
+  });
+
+  it('creates recurring templates, generates scheduled transactions, and builds contact statements', async () => {
+    const world = await setupWorld();
+    const base = `/api/v1/companies/${world.company.id}/transactions`;
+
+    const customer = (
+      await world.api
+        .post(`${base}/contacts`)
+        .set(world.auth)
+        .send({ kind: 'CUSTOMER', name: 'Kuwait Tower Catering' })
+    ).body as Contact;
+
+    const tplRes = await world.api
+      .post(`${base}/recurring`)
+      .set(world.auth)
+      .send({
+        name: 'Monthly retainer',
+        type: 'SALES_INVOICE',
+        frequency: 'MONTHLY',
+        nextRunDate: '2026-03-01',
+        autoPost: true,
+        contactId: customer.id,
+        counterAccountId: world.account('1260'),
+        lines: [{ accountId: world.account('4110'), description: 'Retainer', amount: '100' }],
+      });
+    expect(tplRes.status).toBe(201);
+    const tpl = tplRes.body as RecurringTemplate;
+
+    // Run due as of 2026-03-15 generates the March invoice and advances nextRunDate to 2026-04-01.
+    const dueRes = await world.api
+      .post(`${base}/recurring/run-due`)
+      .set(world.auth)
+      .send({ date: '2026-03-15' });
+    expect(dueRes.status).toBe(200);
+    const dueBody = dueRes.body as { created: Transaction[]; errors: unknown[] };
+    expect(dueBody.created).toHaveLength(1);
+    expect(dueBody.created[0]!.date).toBe('2026-03-01');
+    expect(dueBody.created[0]!.status).toBe('POSTED');
+
+    const templates = (await world.api.get(`${base}/recurring`).set(world.auth))
+      .body as RecurringTemplate[];
+    expect(templates.find((r) => r.id === tpl.id)?.nextRunDate).toBe('2026-04-01');
+
+    // Run again for April via direct /:templateId/run, then receive a partial payment.
+    const aprilRes = await world.api
+      .post(`${base}/recurring/${tpl.id}/run`)
+      .set(world.auth)
+      .send({});
+    expect(aprilRes.status).toBe(201);
+    const aprilInv = aprilRes.body as Transaction;
+    expect(aprilInv.date).toBe('2026-04-01');
+
+    await world.api
+      .post(base)
+      .set(world.auth)
+      .send({
+        type: 'CUSTOMER_PAYMENT',
+        date: '2026-04-10',
+        contactId: customer.id,
+        counterAccountId: world.account('1130'),
+        appliedToId: aprilInv.id,
+        lines: [{ accountId: world.account('1260'), amount: '60' }],
+      });
+
+    // Contact statement for April shows opening balance 100.000 (from March), April +100 -60 -> closing 140.000.
+    const stmtRes = await world.api
+      .get(`${base}/contacts/${customer.id}/statement?from=2026-04-01&to=2026-04-30`)
+      .set(world.auth);
+    expect(stmtRes.status).toBe(200);
+    const stmt = stmtRes.body as ContactStatement;
+    expect(stmt.openingBalance).toBe('100.000');
+    expect(stmt.closingBalance).toBe('140.000');
+    expect(stmt.rows).toHaveLength(2);
+    expect(stmt.rows[0]!.runningBalance).toBe('200.000');
+    expect(stmt.rows[1]!.runningBalance).toBe('140.000');
+    expect(stmt.aging.days1to30).toBe('40.000');
+    expect(stmt.aging.days31to60).toBe('100.000');
   });
 });
